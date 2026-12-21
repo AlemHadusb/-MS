@@ -1,0 +1,8 @@
+{
+  "name": "ዕቁብ ምሕደራ",
+  "description": "Offline-first Tigrinya Equb management app (180-day cycle) with dual Admin/Cashier/Member access, Room persistence, XLSX/CSV/JSON backup, and optional Google Sheets Apps Script sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
