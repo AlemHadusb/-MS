@@ -4,11 +4,10 @@ import com.example.data.model.EqubMember
 import com.example.data.remote.RemoteMemberDto
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 @JsonClass(generateAdapter = true)
 data class EqubBackupFile(
-    val app: String = "ዕቁብ ምሕደራ",
+    val app: String = "እምነት ዕቁብ",
     val version: Int = 1,
     val exportedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
@@ -16,9 +15,7 @@ data class EqubBackupFile(
 )
 
 object CsvJsonBackupHelper {
-    private val moshi: Moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
+    private val moshi: Moshi = Moshi.Builder().build()
 
     private val backupAdapter = moshi.adapter(EqubBackupFile::class.java).indent("  ")
 
@@ -50,7 +47,7 @@ object CsvJsonBackupHelper {
                 m.dailyRate.toString(),
                 m.collected.toString(),
                 m.taken.toString(),
-                m.serviceFee.toString(),
+                m.effectiveServiceFee.toString(),
                 m.balance.toString()
             )
             val dayCols = (1..EqubMember.CYCLE_DAYS).map { day ->

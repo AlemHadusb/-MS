@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,12 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -100,7 +98,7 @@ fun CashiersManagementCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PointOfSale,
+                        imageVector = EqubIcons.PointOfSale,
                         contentDescription = null,
                         tint = DarkGreenPrimary
                     )
@@ -127,7 +125,7 @@ fun CashiersManagementCard(
                     .height(48.dp)
                     .testTag("add_cashier_button")
             ) {
-                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(EqubIcons.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.size(6.dp))
                 Text("ሓድሽ ካሸር ወስኽ (ክፍሊት ጥራይ)")
             }
@@ -227,7 +225,7 @@ fun CashiersManagementCard(
                                             .height(48.dp)
                                             .testTag("reset_cashier_pin_${cashier.username}")
                                     ) {
-                                        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(EqubIcons.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.size(4.dp))
                                         Text("PIN ቀይር")
                                     }
@@ -301,7 +299,7 @@ fun AddCashierDialog(
                     onValueChange = { username = it.uppercase() },
                     label = { Text("መፍለይ ቁፅሪ (Username)") },
                     placeholder = { Text("C001") },
-                    leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                    leadingIcon = { Icon(EqubIcons.Badge, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

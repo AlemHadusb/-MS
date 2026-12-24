@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +27,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,7 +67,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.EqubMember
 import com.example.security.FormatUtils
 import com.example.ui.components.BalanceText
+import com.example.ui.components.BatchDayPaymentDialog
 import com.example.ui.components.ConnectivityPill
+import com.example.ui.components.DayDetailReadOnlyDialog
 import com.example.ui.components.DayPaymentDialog
 import com.example.ui.components.DeveloperInfoCard
 import com.example.ui.components.EditTakenAndFeeDialog
@@ -81,9 +84,13 @@ import com.example.ui.theme.DarkGreenPrimary
 import com.example.ui.theme.GoldContainer
 import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.NegativeRed
+import com.example.ui.theme.NeutralBalanceDark
+import com.example.ui.theme.PositiveGreen
+import com.example.ui.theme.ServiceFeeBlue
 import com.example.ui.theme.SoftGreenContainer
 import com.example.ui.theme.SoftOliveSurface
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MemberProfileScreen(
     member: EqubMember,
@@ -95,6 +102,7 @@ fun MemberProfileScreen(
     onLogout: () -> Unit,
     onRefreshOnline: () -> Unit,
     onUpdateDayPayment: (day: Int, amount: Long) -> Unit,
+    onUpdateMultiDayPayment: (days: Set<Int>, perDayAmount: Long) -> Unit = { _, _ -> },
     onUpdateTakenAndFee: (taken: Long, serviceFee: Long) -> Unit,
     onUpdateMemberInfo: (
         serial: Int,
@@ -112,15 +120,30 @@ fun MemberProfileScreen(
         BackHandler(onBack = onBack)
     }
 
+    val haptic = LocalHapticFeedback.current
     val canEditMemberAdmin = !isReadOnly && !isCashierMode
     var selectedCalendarDay by remember(member.id) { mutableIntStateOf(member.nextEmptyDay()) }
     var useCalendarStyle by remember { mutableStateOf(true) }
     var selectedDayForEdit by remember { mutableStateOf<Int?>(null) }
+    var selectedDayForDetail by remember { mutableStateOf<Int?>(null) }
+    var multiSelectedDays by remember(member.id) { mutableStateOf(emptySet<Int>()) }
+    var showBatchPaymentDialog by remember { mutableStateOf(false) }
     var showTakenFeeDialog by remember { mutableStateOf(false) }
     var showEditMemberDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    val toggleMultiDaySelection: (Int) -> Unit = { day ->
+        if (!isReadOnly && !(isCashierMode && (member.days[day] ?: 0L) > 0L)) {
+            multiSelectedDays = if (day in multiSelectedDays) {
+                multiSelectedDays - day
+            } else {
+                multiSelectedDays + day
+            }
+        }
+    }
+
     val allDays = remember { (1..EqubMember.CYCLE_DAYS).toList() }
+    val profileSummary = remember(member) { member.computeProfileSummary() }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -203,7 +226,7 @@ fun MemberProfileScreen(
                                 modifier = Modifier.testTag("member_logout_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    imageVector = EqubIcons.Logout,
                                     contentDescription = "ውፃእ",
                                     tint = DarkGreenPrimary
                                 )
@@ -270,8 +293,14 @@ fun MemberProfileScreen(
                 }
             }
 
-            // Balance + Summary Stats Card
+            // Balance (Birr + Days) & 30-day Service Fee Profile Summary Card
             item(span = { GridItemSpan(maxLineSpan) }) {
+                val daysColor = when {
+                    profileSummary.displayDays > 0.004 -> PositiveGreen
+                    profileSummary.displayDays < -0.004 -> NegativeRed
+                    else -> NeutralBalanceDark
+                }
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -282,31 +311,71 @@ fun MemberProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            color = balanceContainerColor(member.balance),
+                            color = balanceContainerColor(profileSummary.displayBalance),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "Balance ብር",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                BalanceText(
-                                    balance = member.balance,
-                                    fontSize = 22.sp,
-                                    showPlusSign = true,
-                                    modifier = Modifier.testTag("profile_balance_text")
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Balance ብር",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    BalanceText(
+                                        balance = profileSummary.displayBalance,
+                                        fontSize = 22.sp,
+                                        showPlusSign = true,
+                                        modifier = Modifier.testTag("profile_balance_text")
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(
+                                            text = "መዓልቲ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = daysColor
+                                        )
+                                        if (profileSummary.serviceFeeCycles > 0) {
+                                            Text(
+                                                text = "ግልጋሎት ክፍሊት +${profileSummary.serviceFeeCycles} መዓልቲ",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ServiceFeeBlue,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.testTag("profile_balance_service_fee_days_note")
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = FormatUtils.formatDays(
+                                            profileSummary.displayDays,
+                                            showPlusSign = true
+                                        ),
+                                        color = daysColor,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("profile_balance_days_text")
+                                    )
+                                }
                             }
                         }
 
@@ -315,17 +384,21 @@ fun MemberProfileScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatTileCard(
-                                label = "ዝተኣከበ ብር",
-                                value = FormatUtils.formatBirr(member.collected),
-                                valueColor = DarkGreenPrimary,
-                                containerColor = SoftGreenContainer.copy(alpha = 0.6f),
-                                modifier = Modifier.weight(1f)
+                                label = "ማዓልታዊ ክፍሊት",
+                                value = FormatUtils.formatBirr(profileSummary.dailyPayment),
+                                containerColor = SoftOliveSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_daily_payment_tile")
                             )
                             StatTileCard(
-                                label = "ማዓልታዊ ክፍሊት",
-                                value = FormatUtils.formatBirr(member.dailyRate),
-                                containerColor = SoftOliveSurface,
-                                modifier = Modifier.weight(1f)
+                                label = "ዝተኣከበ ብር",
+                                value = FormatUtils.formatBirr(profileSummary.totalCollected),
+                                valueColor = DarkGreenPrimary,
+                                containerColor = SoftGreenContainer.copy(alpha = 0.6f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_total_collected_tile")
                             )
                         }
 
@@ -334,39 +407,54 @@ fun MemberProfileScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatTileCard(
-                                label = "መጠን ብር ዝወሰዶ",
-                                value = FormatUtils.formatBirr(member.taken),
+                                label = "ዝተኸፈለ መዓልቲ",
+                                value = FormatUtils.formatDays(profileSummary.paidDays),
                                 containerColor = SoftOliveSurface,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_paid_days_tile")
                             )
                             StatTileCard(
-                                label = "ግልጋሎት ክፍሊት",
-                                value = FormatUtils.formatBirr(member.serviceFee),
-                                containerColor = SoftOliveSurface,
-                                modifier = Modifier.weight(1f)
+                                label = "ግልጋሎት ክፍሊት (${profileSummary.serviceFeeCycles} መዓልቲ)",
+                                value = FormatUtils.formatBirr(profileSummary.serviceFee),
+                                valueColor = if (profileSummary.serviceFeeCycles > 0) ServiceFeeBlue else DarkGreenDeep,
+                                containerColor = GoldContainer.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_service_fee_tile")
                             )
                         }
 
+                        StatTileCard(
+                            label = "መጠን ብር ዝወሰዶ",
+                            value = FormatUtils.formatBirr(profileSummary.netAmountTaken),
+                            containerColor = SoftOliveSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_amount_taken_tile")
+                        )
+
+                        Text(
+                            text = "ግልጋሎት ክፍሊት፡ በቢ 30 መዓልቲ 1 መዓልቲ (መ-1፣ መ-31፣ መ-61...)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
                         if (canEditMemberAdmin) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            OutlinedButton(
+                                onClick = { showTakenFeeDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("edit_taken_fee_button")
                             ) {
-                                OutlinedButton(
-                                    onClick = { showTakenFeeDialog = true },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("edit_taken_fee_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccountBalanceWallet,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.size(6.dp))
-                                    Text("ዝወሰዶ / ግልጋሎት ኣስተኻኽል")
-                                }
+                                Icon(
+                                    imageVector = EqubIcons.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("ዝወሰዶ ብር ኣስተኻኽል")
                             }
                         }
                     }
@@ -395,8 +483,8 @@ fun MemberProfileScreen(
                             Text(
                                 text = when {
                                     isReadOnly -> "ዝተኸፈሉ መዓልታት ብነጥቢ ይረኣዩ"
-                                    isCashierMode -> "ንምኽፋል ኣብ ዘይተኸፈለ መዓልቲ ጠውቑ"
-                                    else -> "ንምምዝጋብ ወይ ንምቕያር ኣብ መዓልቲ ጠውቑ"
+                                    isCashierMode -> "ንምኽፋል ኣብ ዘይተኸፈለ መዓልቲ ጠውቑ (Long press ንብሓንሳብ)"
+                                    else -> "ንምምዝጋብ ጠውቑ • ነዊሕ ጠዊቕኩም (Long press) ብሓንሳብ ክፈሉ"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -433,7 +521,7 @@ fun MemberProfileScreen(
                             onClick = { useCalendarStyle = true },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.CalendarMonth,
+                                    imageVector = EqubIcons.CalendarMonth,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -451,7 +539,7 @@ fun MemberProfileScreen(
                             onClick = { useCalendarStyle = false },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.GridView,
+                                    imageVector = EqubIcons.GridView,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -468,6 +556,62 @@ fun MemberProfileScreen(
                 }
             }
 
+            if (!isReadOnly && multiSelectedDays.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_selection_action_card"),
+                        colors = CardDefaults.cardColors(containerColor = GoldContainer),
+                        border = BorderStroke(1.5.dp, GoldHighlight),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${multiSelectedDays.size} መዓልታት ተመሪፆም",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DarkGreenDeep
+                                    )
+                                    Text(
+                                        text = "ድምር (1x): ${FormatUtils.formatBirr(multiSelectedDays.size * member.dailyRate)} • ተወሳኺ መዓልቲ ጠውቑ",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkGreenDeep
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { multiSelectedDays = emptySet() },
+                                    modifier = Modifier.testTag("batch_pay_clear_button")
+                                ) {
+                                    Text("ስረዝ", color = NegativeRed, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Button(
+                                onClick = { showBatchPaymentDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("batch_pay_confirm_button")
+                            ) {
+                                Text("ብሓንሳብ ክፈል (${multiSelectedDays.size} መዓልታት)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (useCalendarStyle) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EthiopianEqubCalendar(
@@ -475,6 +619,7 @@ fun MemberProfileScreen(
                         selectedEqubDay = selectedCalendarDay,
                         isReadOnly = isReadOnly,
                         isCashierMode = isCashierMode,
+                        multiSelectedDays = multiSelectedDays,
                         onSelectEqubDay = { day -> selectedCalendarDay = day },
                         onPayOrEditEqubDay = { day ->
                             selectedCalendarDay = day
@@ -482,7 +627,9 @@ fun MemberProfileScreen(
                             if (!(isCashierMode && existing > 0L)) {
                                 selectedDayForEdit = day
                             }
-                        }
+                        },
+                        onLongPressEqubDay = toggleMultiDaySelection,
+                        onToggleMultiDay = toggleMultiDaySelection
                     )
                 }
             } else {
@@ -490,23 +637,58 @@ fun MemberProfileScreen(
                 items(allDays, key = { it }) { day ->
                     val paidAmount = member.days[day] ?: 0L
                     val isPaid = paidAmount > 0L
+                    val isMultiSelected = day in multiSelectedDays
                     val lockedForCashier = isCashierMode && isPaid
+                    val daySnapshot = remember(member, day) {
+                        if (isPaid) member.computeDaySnapshot(day) else null
+                    }
+                    val isServiceFeeDay = daySnapshot?.isServiceFeeDay == true
+                    val cellBg = when {
+                        isMultiSelected -> GoldContainer
+                        isPaid -> SoftGreenContainer
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                    val cellBorderColor = when {
+                        isMultiSelected -> GoldHighlight
+                        isServiceFeeDay -> ServiceFeeBlue
+                        isPaid -> DarkGreenPrimary
+                        else -> CardOutline
+                    }
                     val cellModifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .height(60.dp)
+                        .height(84.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isPaid) SoftGreenContainer else MaterialTheme.colorScheme.surface)
+                        .background(cellBg)
                         .border(
-                            width = if (isPaid) 1.5.dp else 1.dp,
-                            color = if (isPaid) DarkGreenPrimary else CardOutline,
+                            width = if (isPaid || isMultiSelected) 2.dp else 1.dp,
+                            color = cellBorderColor,
                             shape = RoundedCornerShape(12.dp)
                         )
                         .let { base ->
                             if (!isReadOnly && !lockedForCashier) {
-                                base.clickable {
-                                    selectedCalendarDay = day
-                                    selectedDayForEdit = day
-                                }
+                                base.combinedClickable(
+                                    onClick = {
+                                        selectedCalendarDay = day
+                                        if (multiSelectedDays.isNotEmpty()) {
+                                            toggleMultiDaySelection(day)
+                                        } else {
+                                            selectedDayForEdit = day
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedCalendarDay = day
+                                        toggleMultiDaySelection(day)
+                                    }
+                                )
+                            } else if (isPaid) {
+                                base.combinedClickable(
+                                    onClick = {
+                                        selectedCalendarDay = day
+                                        selectedDayForDetail = day
+                                    },
+                                    onLongClick = null
+                                )
                             } else {
                                 base
                             }
@@ -514,25 +696,90 @@ fun MemberProfileScreen(
                         .testTag("day_cell_$day")
 
                     Column(
-                        modifier = cellModifier.padding(4.dp),
+                        modifier = cellModifier.padding(horizontal = 3.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "መ-$day",
+                            text = if (isMultiSelected) "✓ መ-$day" else "መ-$day",
                             style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            lineHeight = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isPaid) DarkGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = when {
+                                isMultiSelected -> DarkGreenDeep
+                                isPaid -> DarkGreenPrimary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1
                         )
                         Text(
                             text = if (isPaid) FormatUtils.formatNumber(paidAmount) else "—",
                             style = MaterialTheme.typography.labelMedium,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
                             fontWeight = if (isPaid) FontWeight.Bold else FontWeight.Normal,
                             color = if (isPaid) DarkGreenDeep else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (daySnapshot != null) {
+                            if (isServiceFeeDay) {
+                                Text(
+                                    text = "ግልጋሎት ክፍሊት",
+                                    fontSize = 7.5.sp,
+                                    lineHeight = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ServiceFeeBlue,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("day_cell_service_fee_label_$day")
+                                )
+                            }
+                            val snapBalanceColor = when {
+                                daySnapshot.summary.balance > 0L -> PositiveGreen
+                                daySnapshot.summary.balance < 0L -> NegativeRed
+                                else -> NeutralBalanceDark
+                            }
+                            val snapDaysColor = when {
+                                daySnapshot.cellDays > 0.004 -> PositiveGreen
+                                daySnapshot.cellDays < -0.004 -> NegativeRed
+                                else -> NeutralBalanceDark
+                            }
+                            Text(
+                                text = FormatUtils.formatSignedNumber(
+                                    daySnapshot.summary.balance,
+                                    showPlusSign = true
+                                ),
+                                fontSize = 8.5.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = snapBalanceColor,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("day_cell_balance_$day")
+                            )
+                            Text(
+                                text = FormatUtils.formatDaysShort(
+                                    daySnapshot.cellDays,
+                                    showPlusSign = true
+                                ),
+                                fontSize = 8.5.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = snapDaysColor,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("day_cell_days_$day")
+                            )
+                        }
                     }
                 }
             }
@@ -557,6 +804,28 @@ fun MemberProfileScreen(
         )
     }
 
+    if (selectedDayForDetail != null) {
+        DayDetailReadOnlyDialog(
+            member = member,
+            day = selectedDayForDetail!!,
+            onDismiss = { selectedDayForDetail = null }
+        )
+    }
+
+    if (!isReadOnly && showBatchPaymentDialog && multiSelectedDays.isNotEmpty()) {
+        BatchDayPaymentDialog(
+            member = member,
+            selectedDays = multiSelectedDays.toList(),
+            isCashierMode = isCashierMode,
+            onDismiss = { showBatchPaymentDialog = false },
+            onSave = { perDayAmount ->
+                onUpdateMultiDayPayment(multiSelectedDays, perDayAmount)
+                showBatchPaymentDialog = false
+                multiSelectedDays = emptySet()
+            }
+        )
+    }
+
     if (canEditMemberAdmin && showTakenFeeDialog) {
         EditTakenAndFeeDialog(
             member = member,
@@ -577,7 +846,8 @@ fun MemberProfileScreen(
             initialPhone = member.phone,
             initialDailyRate = member.dailyRate,
             initialTaken = member.taken,
-            initialServiceFee = member.serviceFee,
+            initialServiceFee = profileSummary.serviceFee,
+            autoServiceFee = true,
             onDismiss = { showEditMemberDialog = false },
             onConfirm = { serial, name, mId, phone, rate, taken, fee ->
                 onUpdateMemberInfo(serial, name, mId, phone, rate, taken, fee)

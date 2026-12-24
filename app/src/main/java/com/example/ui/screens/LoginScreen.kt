@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -30,17 +32,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PointOfSale
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,22 +77,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.security.FormatUtils
 import com.example.ui.components.ConnectivityPill
 import com.example.ui.components.DeveloperInfoCard
 import com.example.ui.components.RaayLogoAvatar
 import com.example.ui.theme.CardOutline
 import com.example.ui.theme.CreamBackground
-import com.example.ui.theme.DarkGreenDeep
 import com.example.ui.theme.DarkGreenPrimary
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.NegativeRed
 import com.example.ui.theme.NegativeRedContainer
 import com.example.ui.theme.SoftGreenContainer
-import com.example.ui.theme.SoftOliveSurface
 import com.example.ui.viewmodel.EqubUiState
-import kotlinx.coroutines.delay
 
 private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
@@ -138,14 +126,6 @@ fun LoginScreen(
     var memberIdInput by remember { mutableStateOf("") }
     var phoneInput by remember { mutableStateOf("") }
     var biometricMessage by remember { mutableStateOf<String?>(null) }
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(30_000L)
-        }
-    }
 
     val biometricStatus = remember(context) {
         BiometricManager.from(context).canAuthenticate(
@@ -186,7 +166,7 @@ fun LoginScreen(
                 }
                 val prompt = BiometricPrompt(activity, executor, callback)
                 val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("ዕቁብ ምሕደራ — ብዓሸራ እቶ")
+                    .setTitle("እምነት ዕቁብ — ብዓሸራ እቶ")
                     .setSubtitle("ናይ ኣመሓዳሪ መዝገብ ንምኽፋት ዓሸራኹም የንብሩ")
                     .setNegativeButtonText("ብPIN እቶ")
                     .build()
@@ -231,89 +211,33 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .widthIn(max = 520.dp)
                 .align(Alignment.TopCenter),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = GoldContainer,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, GoldHighlight.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = "ውሕስነት",
-                            tint = DarkGreenDeep,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "1 ዓመት (365 መዓልቲ) ዕቁብ",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DarkGreenDeep,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                ConnectivityPill(isOnline = uiState.isOnline)
+                ConnectivityPill(isOnline = uiState.isOnline, compact = true)
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            RaayLogoAvatar(size = 72.dp)
 
-            RaayLogoAvatar(size = 112.dp)
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "ዕቁብ ምሕደራ",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = DarkGreenPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "ምምሕዳር ዕቁብን መዝገብ ክፍሊትን",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Surface(
-                    color = SoftOliveSurface,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, CardOutline)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = "ናይ ኢትዮጵያ ዓውደ ኣዋርሕ",
-                            tint = DarkGreenPrimary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = FormatUtils.formatTimestamp(nowMillis),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DarkGreenDeep,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+            Text(
+                text = "እምነት ማዓልታዊ ዕቁብ",
+                fontSize = 23.sp,
+                lineHeight = 28.sp,
+                color = DarkGreenPrimary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("login_title_text")
+            )
 
             // Role Switcher
             SingleChoiceSegmentedButtonRow(
@@ -330,7 +254,7 @@ fun LoginScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                     icon = {
                         Icon(
-                            imageVector = Icons.Default.AdminPanelSettings,
+                            imageVector = EqubIcons.AdminPanelSettings,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -354,7 +278,7 @@ fun LoginScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                     icon = {
                         Icon(
-                            imageVector = Icons.Default.PointOfSale,
+                            imageVector = EqubIcons.PointOfSale,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -448,7 +372,7 @@ fun LoginScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Schedule, contentDescription = null, tint = NegativeRed)
+                            Icon(EqubIcons.Schedule, contentDescription = null, tint = NegativeRed)
                             Text(
                                 text = "ኣውቶማቲክ ሰዓትን ዕለትን ኣይተኸፈተን",
                                 color = NegativeRed,
@@ -499,42 +423,43 @@ fun LoginScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, CardOutline),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Lock,
                                 contentDescription = null,
-                                tint = DarkGreenPrimary
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = "4 ኣሃዛት PIN ኣመሓዳሪ የእትዉ",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
                         // 4 PIN Dots Indicator
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            modifier = Modifier.padding(vertical = 2.dp)
                         ) {
                             repeat(4) { index ->
                                 val filled = index < adminPin.length
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size(14.dp)
                                         .clip(CircleShape)
                                         .background(
                                             if (filled) DarkGreenPrimary else Color.Transparent
@@ -577,20 +502,20 @@ fun LoginScreen(
                             enabled = adminPin.length == 4 && !uiState.isLoggingIn && !autoTimeBlocked,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .height(48.dp)
                                 .testTag("admin_login_button"),
                             colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary)
                         ) {
                             if (uiState.isLoggingIn) {
                                 CircularProgressIndicator(
                                     color = Color.White,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp
                                 )
                             } else {
                                 Text(
                                     text = "ከም ኣመሓዳሪ እቶ",
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -607,11 +532,11 @@ fun LoginScreen(
                                 border = BorderStroke(1.5.dp, DarkGreenPrimary),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
+                                    .height(48.dp)
                                     .testTag("fingerprint_login_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Fingerprint,
+                                    imageVector = EqubIcons.Fingerprint,
                                     contentDescription = "ብዓሸራ እቶ",
                                     tint = DarkGreenPrimary,
                                     modifier = Modifier.size(22.dp)
@@ -623,7 +548,7 @@ fun LoginScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                        } else if (!uiState.settings.hasUnlockedWithPinOnce && canUseBiometric) {
+                        } else if (uiState.settings.biometricEnabled && !uiState.settings.hasUnlockedWithPinOnce && canUseBiometric) {
                             Text(
                                 text = "መጀመርያ PIN ምስ ኣእተኹም ቀፂሉ ብዓሸራ (Fingerprint) ክትኣትዉ ትኽእሉ።",
                                 style = MaterialTheme.typography.bodySmall,
@@ -654,15 +579,15 @@ fun LoginScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PointOfSale,
+                                imageVector = EqubIcons.PointOfSale,
                                 contentDescription = null,
                                 tint = DarkGreenPrimary
                             )
@@ -686,7 +611,7 @@ fun LoginScreen(
                             },
                             label = { Text("መፍለይ ቁፅሪ (Username) ወይ ስልኪ") },
                             placeholder = { Text("C001 ወይ 09...") },
-                            leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                            leadingIcon = { Icon(EqubIcons.Badge, contentDescription = null) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier
@@ -759,8 +684,8 @@ fun LoginScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "ናይ ባዕልኹም መዝገብ ርኣዩ (ንባብ ጥራይ)",
@@ -781,7 +706,7 @@ fun LoginScreen(
                             },
                             label = { Text("መፍለይ ቁፅሪ (Member ID)") },
                             placeholder = { Text("ንኣብነት፡ 001") },
-                            leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                            leadingIcon = { Icon(EqubIcons.Badge, contentDescription = null) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier
@@ -838,7 +763,7 @@ fun LoginScreen(
                 }
             }
 
-            DeveloperInfoCard()
+            DeveloperInfoCard(compact = true)
 
             if (uiState.settings.deviceId.isNotBlank()) {
                 Text(
@@ -863,27 +788,27 @@ private fun PinKeypad(
         listOf("7", "8", "9")
     )
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 row.forEach { digit ->
                     OutlinedButton(
                         onClick = { onDigit(digit) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, CardOutline),
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(48.dp)
                             .testTag("pin_key_$digit")
                     ) {
                         Text(
                             text = digit,
-                            fontSize = 20.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -893,45 +818,46 @@ private fun PinKeypad(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TextButton(
                 onClick = onClear,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
                     .testTag("pin_key_clear")
             ) {
                 Text("ኣፅሪ", fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
                 onClick = { onDigit("0") },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, CardOutline),
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
                     .testTag("pin_key_0")
             ) {
                 Text(
                     text = "0",
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
             OutlinedButton(
                 onClick = onBackspace,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, CardOutline),
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
                     .testTag("pin_key_backspace")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = "ደምስስ"
+                    imageVector = EqubIcons.Backspace,
+                    contentDescription = "ደምስስ",
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

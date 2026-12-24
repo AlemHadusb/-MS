@@ -801,6 +801,85 @@ class EqubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun recordMultiDayPayments(
+        memberDbId: Long,
+        days: Set<Int>,
+        perDayAmount: Long,
+        onDone: () -> Unit = {}
+    ) {
+        val currentSession = _uiState.value.session
+        val isCashier = currentSession is AuthSession.Cashier
+        if (currentSession !is AuthSession.Admin && !isCashier) {
+            showMessage("ክፍሊት ምምዝጋብ ኣይተፈቐደን።")
+            return
+        }
+        recordUserActivity()
+        viewModelScope.launch {
+            val result = repository.recordMultiDayPayments(
+                memberId = memberDbId,
+                days = days,
+                perDayAmount = perDayAmount,
+                collectorName = if (currentSession is AuthSession.Cashier) currentSession.name else "ኣመሓዳሪ",
+                collectorUsername = if (currentSession is AuthSession.Cashier) currentSession.username else "ADMIN",
+                collectorRole = if (isCashier) "CASHIER" else "ADMIN",
+                isCashierRestricted = isCashier
+            )
+            result.fold(
+                onSuccess = { member ->
+                    val count = days.size
+                    val msg = if (perDayAmount > 0L) {
+                        "${member.name} — $count መዓልታት (${FormatUtils.formatBirr(count * perDayAmount)}) ብሓንሳብ ተመዝጊቡ ኣሎ።"
+                    } else {
+                        "${member.name} — $count መዓልታት ተሰሪዙ ኣሎ።"
+                    }
+                    _uiState.update { it.copy(snackbarMessage = msg) }
+                    onDone()
+                    maybeAutoSync(silentSnackbar = true)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "ክፍሊት ምምዝጋብ ኣይተኻእለን።") }
+                }
+            )
+        }
+    }
+
+    fun recordBatchMembersDailyPayments(
+        memberDbIds: Set<Long>,
+        onDone: () -> Unit = {}
+    ) {
+        val currentSession = _uiState.value.session
+        val isCashier = currentSession is AuthSession.Cashier
+        if (currentSession !is AuthSession.Admin && !isCashier) {
+            showMessage("ክፍሊት ምምዝጋብ ኣይተፈቐደን።")
+            return
+        }
+        recordUserActivity()
+        viewModelScope.launch {
+            val result = repository.recordBatchMembersDailyPayments(
+                memberIds = memberDbIds,
+                collectorName = if (currentSession is AuthSession.Cashier) currentSession.name else "ኣመሓዳሪ",
+                collectorUsername = if (currentSession is AuthSession.Cashier) currentSession.username else "ADMIN",
+                collectorRole = if (isCashier) "CASHIER" else "ADMIN",
+                isCashierRestricted = isCashier
+            )
+            result.fold(
+                onSuccess = { batchResult ->
+                    val paidCount = batchResult.updatedMembers.size
+                    val skippedNote = if (batchResult.skippedCompletedCount > 0) {
+                        " (${batchResult.skippedCompletedCount} ዝተዛዘሙ ተሓሊፎም)"
+                    } else ""
+                    val msg = "$paidCount ኣባላት (${FormatUtils.formatBirr(batchResult.totalCollectedAmount)}) ማዓልታዊ ክፍሊት ብሓንሳብ ተመዝጊቡ ኣሎ$skippedNote።"
+                    _uiState.update { it.copy(snackbarMessage = msg) }
+                    onDone()
+                    maybeAutoSync(silentSnackbar = true)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "ብሓንሳብ ክፍሊት ምምዝጋብ ኣይተኻእለን።") }
+                }
+            )
+        }
+    }
+
     fun updateTakenAndServiceFee(memberDbId: Long, taken: Long, serviceFee: Long) {
         if (_uiState.value.session !is AuthSession.Admin) {
             showMessage("ዝወሰዶን ግልጋሎትን ምቕያር ብኣመሓዳሪ ጥራይ ይፍቀድ።")
@@ -969,29 +1048,53 @@ class EqubViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun generateJsonContent(): String = repository.exportJsonString()
 
-    fun importJsonBackup(jsonText: String) {
+    fun importBackupBytes(bytes: ByteArray, fileNameHint: String = "") {
         recordUserActivity()
         viewModelScope.launch {
-            val result = repository.importJsonBackup(jsonText)
-            result.fold(
-                onSuccess = { (count, diffDevice) ->
-                    val warning = if (diffDevice) {
-                        " ($count ኣባላት ካብ ካልእ መሳርሒ ተወሲዶም ኣለዉ)"
-                    } else {
-                        " ($count ኣባላት)"
+            val isZipXlsx = (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) ||
+                fileNameHint.endsWith(".xlsx", ignoreCase = true)
+            if (isZipXlsx) {
+                val result = repository.importXlsxBackup(bytes)
+                result.fold(
+                    onSuccess = { count ->
+                        _uiState.update {
+                            it.copy(snackbarMessage = "Excel (.xlsx) Backup ብዓወት ተመሊሱ ኣሎ ($count ኣባላት)።")
+                        }
+                        maybeAutoSync(silentSnackbar = true)
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(snackbarMessage = err.message ?: "Excel Backup ምምላስ ኣይተኻእለን።")
+                        }
                     }
-                    _uiState.update {
-                        it.copy(snackbarMessage = "Backup ብዓወት ተመሊሱ ኣሎ$warning።")
+                )
+            } else {
+                val jsonText = bytes.toString(Charsets.UTF_8)
+                val result = repository.importJsonBackup(jsonText)
+                result.fold(
+                    onSuccess = { (count, diffDevice) ->
+                        val warning = if (diffDevice) {
+                            " ($count ኣባላት ካብ ካልእ መሳርሒ ተወሲዶም ኣለዉ)"
+                        } else {
+                            " ($count ኣባላት)"
+                        }
+                        _uiState.update {
+                            it.copy(snackbarMessage = "Backup ብዓወት ተመሊሱ ኣሎ$warning።")
+                        }
+                        maybeAutoSync(silentSnackbar = true)
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(snackbarMessage = err.message ?: "Backup ምምላስ ኣይተኻእለን።")
+                        }
                     }
-                    maybeAutoSync(silentSnackbar = true)
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(snackbarMessage = err.message ?: "Backup ምምላስ ኣይተኻእለን።")
-                    }
-                }
-            )
+                )
+            }
         }
+    }
+
+    fun importJsonBackup(jsonText: String) {
+        importBackupBytes(jsonText.toByteArray(Charsets.UTF_8), "backup.json")
     }
 
     override fun onCleared() {
@@ -1082,8 +1185,8 @@ class EqubViewModel(application: Application) : AndroidViewModel(application) {
                 totalMembers = members.size,
                 todayIncome = members.sumOf { it.collectedOnDay(referenceMillis) },
                 totalCollected = members.sumOf { it.collected },
-                totalTaken = members.sumOf { it.taken },
-                totalServiceFee = members.sumOf { it.serviceFee },
+                totalTaken = members.sumOf { it.effectiveTaken },
+                totalServiceFee = members.sumOf { it.effectiveServiceFee },
                 netBalance = members.sumOf { it.balance },
                 negativeCount = members.count { it.balance < 0L },
                 positiveCount = members.count { it.balance > 0L },

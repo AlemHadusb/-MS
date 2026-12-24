@@ -23,6 +23,8 @@ val NegativeRedContainer = Color(0xFFFFEBEE)
 val PositiveGreen = Color(0xFF2E7D32)
 val PositiveGreenContainer = Color(0xFFE8F5E9)
 val NeutralBalanceDark = Color(0xFF1E2923)
+val ServiceFeeBlue = Color(0xFF1565C0)
+val ServiceFeeBlueContainer = Color(0xFFE3F2FD)
 
 val TextPrimary = Color(0xFF152019)
 val TextSecondary = Color(0xFF4F5D54)

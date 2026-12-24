@@ -105,6 +105,38 @@ object FormatUtils {
         }
     }
 
+    fun formatSignedNumber(amount: Long, showPlusSign: Boolean = false): String {
+        return when {
+            amount < 0L -> "-${numberFormat.format(kotlin.math.abs(amount))}"
+            amount > 0L && showPlusSign -> "+${numberFormat.format(amount)}"
+            else -> numberFormat.format(amount)
+        }
+    }
+
+    fun formatDays(days: Double, showPlusSign: Boolean = false): String {
+        return "${formatDaysNumber(days, showPlusSign)} መዓልቲ"
+    }
+
+    fun formatDaysShort(days: Double, showPlusSign: Boolean = false): String {
+        return "${formatDaysNumber(days, showPlusSign)} መ"
+    }
+
+    private fun formatDaysNumber(days: Double, showPlusSign: Boolean): String {
+        val absVal = kotlin.math.abs(days)
+        val rounded = kotlin.math.round(absVal)
+        val formattedAbs = if (kotlin.math.abs(absVal - rounded) < 0.005) {
+            numberFormat.format(rounded.toLong())
+        } else {
+            val raw = String.format(Locale.US, "%.2f", absVal)
+            raw.trimEnd('0').trimEnd('.')
+        }
+        return when {
+            days < -0.004 -> "-$formattedAbs"
+            days > 0.004 && showPlusSign -> "+$formattedAbs"
+            else -> formattedAbs
+        }
+    }
+
     fun gregorianToJdn(gYear: Int, gMonthOneBased: Int, gDay: Int): Int {
         val a = (14 - gMonthOneBased) / 12
         val y = gYear + 4800 - a

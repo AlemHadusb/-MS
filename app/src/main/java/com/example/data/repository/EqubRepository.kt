@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.util.Locale
 
+data class BatchDailyPaymentResult(
+    val updatedMembers: List<EqubMember>,
+    val skippedCompletedCount: Int,
+    val totalCollectedAmount: Long
+)
+
 class EqubRepository(
     private val memberDao: MemberDao,
     private val preferences: AppPreferences,
@@ -88,6 +94,7 @@ class EqubRepository(
         return try {
             val id = memberDao.insertMember(member)
             preferences.removePendingDeletedMemberId(cleanMemberId)
+            preferences.addPendingAdminEditedMemberId(cleanMemberId)
             Result.success(id)
         } catch (e: Exception) {
             Result.failure(e)
@@ -115,6 +122,7 @@ class EqubRepository(
         if (serialConflict != null) {
             return Result.failure(IllegalArgumentException("ተራ ቁፅሪ '$serial' ብኻልእ ኣባል ተታሒዙ ኣሎ።"))
         }
+        val now = maxOf(System.currentTimeMillis(), current.updatedAt + 1L)
         val updated = current.copy(
             serial = serial,
             name = name.trim(),
@@ -123,11 +131,15 @@ class EqubRepository(
             dailyRate = dailyRate.coerceAtLeast(0L),
             taken = taken.coerceAtLeast(0L),
             serviceFee = serviceFee.coerceAtLeast(0L),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = now
         )
         return try {
             memberDao.updateMember(updated)
+            if (!current.memberId.trim().equals(cleanMemberId, ignoreCase = true)) {
+                preferences.addPendingDeletedMemberId(current.memberId)
+            }
             preferences.removePendingDeletedMemberId(cleanMemberId)
+            preferences.addPendingAdminEditedMemberId(cleanMemberId)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -176,13 +188,17 @@ class EqubRepository(
         } else {
             current.cycleStartMillis
         }
+        val monotonicUpdatedAt = maxOf(paymentTimestamp, current.updatedAt + 1L)
         val updated = current.copy(
             days = newDays,
             dayTimestamps = newTimestamps,
             cycleStartMillis = resolvedStart,
-            updatedAt = paymentTimestamp
+            updatedAt = monotonicUpdatedAt
         )
         memberDao.updateMember(updated)
+        if (!isCashierRestricted) {
+            preferences.addPendingAdminEditedMemberId(updated.memberId)
+        }
         if (amount > 0L) {
             paymentLogDao?.insertLog(
                 PaymentLog(
@@ -199,6 +215,174 @@ class EqubRepository(
             )
         }
         return Result.success(updated)
+    }
+
+    suspend fun recordMultiDayPayments(
+        memberId: Long,
+        days: Set<Int>,
+        perDayAmount: Long,
+        paymentTimestamp: Long = System.currentTimeMillis(),
+        collectorName: String = "ኣመሓዳሪ",
+        collectorUsername: String = "ADMIN",
+        collectorRole: String = "ADMIN",
+        isCashierRestricted: Boolean = false
+    ): Result<EqubMember> {
+        val sortedDays = days.sorted()
+        if (sortedDays.isEmpty()) {
+            return Result.failure(IllegalArgumentException("ዝተመረፁ መዓልታት የለዉን።"))
+        }
+        if (sortedDays.any { it !in 1..EqubMember.CYCLE_DAYS }) {
+            return Result.failure(IllegalArgumentException("መዓልቲ ካብ 1 ክሳብ ${EqubMember.CYCLE_DAYS} ክኸውን ኣለዎ።"))
+        }
+        val current = memberDao.getMemberById(memberId)
+            ?: return Result.failure(IllegalStateException("ኣባል ኣይተረኸበን።"))
+
+        if (isCashierRestricted) {
+            if (perDayAmount <= 0L) {
+                return Result.failure(IllegalArgumentException("ካሸር ክፍሊት ጥራይ እዩ ዝቕበል (መጠን ካብ 0 ክዓቢ ኣለዎ)።"))
+            }
+            val alreadyPaid = sortedDays.firstOrNull { (current.days[it] ?: 0L) > 0L }
+            if (alreadyPaid != null) {
+                return Result.failure(IllegalStateException("መዓልቲ $alreadyPaid ድሮ ተኸፊሉ ኣሎ፤ ዝተኸፈለ መዓልቲ ምቕያር ብኣመሓዳሪ ጥራይ ይፍቀድ።"))
+            }
+        }
+
+        val newDays = current.days.toMutableMap()
+        val newTimestamps = current.dayTimestamps.toMutableMap()
+        sortedDays.forEach { day ->
+            if (perDayAmount <= 0L) {
+                newDays.remove(day)
+                newTimestamps.remove(day)
+            } else {
+                newDays[day] = perDayAmount
+                newTimestamps[day] = paymentTimestamp
+            }
+        }
+
+        val resolvedStart = if (current.cycleStartMillis > 0L) {
+            current.cycleStartMillis
+        } else if (1 in sortedDays && perDayAmount > 0L) {
+            FormatUtils.startOfDayMillis(paymentTimestamp)
+        } else {
+            current.cycleStartMillis
+        }
+
+        val updated = current.copy(
+            days = newDays,
+            dayTimestamps = newTimestamps,
+            cycleStartMillis = resolvedStart,
+            updatedAt = maxOf(paymentTimestamp, current.updatedAt + 1L)
+        )
+        memberDao.updateMember(updated)
+        if (!isCashierRestricted) {
+            preferences.addPendingAdminEditedMemberId(updated.memberId)
+        }
+        if (perDayAmount > 0L) {
+            sortedDays.forEach { day ->
+                paymentLogDao?.insertLog(
+                    PaymentLog(
+                        memberDbId = updated.id,
+                        memberId = updated.memberId,
+                        memberName = updated.name,
+                        day = day,
+                        amount = perDayAmount,
+                        collectorName = collectorName,
+                        collectorUsername = collectorUsername,
+                        collectorRole = collectorRole,
+                        timestamp = paymentTimestamp
+                    )
+                )
+            }
+        }
+        return Result.success(updated)
+    }
+
+    suspend fun recordBatchMembersDailyPayments(
+        memberIds: Set<Long>,
+        paymentTimestamp: Long = System.currentTimeMillis(),
+        collectorName: String = "ኣመሓዳሪ",
+        collectorUsername: String = "ADMIN",
+        collectorRole: String = "ADMIN",
+        isCashierRestricted: Boolean = false
+    ): Result<BatchDailyPaymentResult> {
+        if (memberIds.isEmpty()) {
+            return Result.failure(IllegalArgumentException("ዝተመረፁ ኣባላት የለዉን።"))
+        }
+
+        val membersToUpdate = mutableListOf<EqubMember>()
+        val logsToInsert = mutableListOf<PaymentLog>()
+        var skippedCompleted = 0
+        var totalCollected = 0L
+
+        val selectedMembers = memberIds.mapNotNull { memberDao.getMemberById(it) }
+            .sortedBy { it.serial }
+
+        if (selectedMembers.isEmpty()) {
+            return Result.failure(IllegalStateException("ዝተመረፁ ኣባላት ኣይተረኸቡን።"))
+        }
+
+        selectedMembers.forEach { current ->
+            val nextDay = (1..EqubMember.CYCLE_DAYS).firstOrNull { (current.days[it] ?: 0L) <= 0L }
+            val dailyAmount = current.dailyRate
+            if (nextDay == null || dailyAmount <= 0L) {
+                skippedCompleted++
+                return@forEach
+            }
+
+            val newDays = current.days.toMutableMap().apply {
+                put(nextDay, dailyAmount)
+            }
+            val newTimestamps = current.dayTimestamps.toMutableMap().apply {
+                put(nextDay, paymentTimestamp)
+            }
+            val resolvedStart = if (current.cycleStartMillis > 0L) {
+                current.cycleStartMillis
+            } else if (nextDay == 1) {
+                FormatUtils.startOfDayMillis(paymentTimestamp)
+            } else {
+                current.cycleStartMillis
+            }
+            val updated = current.copy(
+                days = newDays,
+                dayTimestamps = newTimestamps,
+                cycleStartMillis = resolvedStart,
+                updatedAt = maxOf(paymentTimestamp, current.updatedAt + 1L)
+            )
+            membersToUpdate += updated
+            totalCollected += dailyAmount
+            logsToInsert += PaymentLog(
+                memberDbId = updated.id,
+                memberId = updated.memberId,
+                memberName = updated.name,
+                day = nextDay,
+                amount = dailyAmount,
+                collectorName = collectorName,
+                collectorUsername = collectorUsername,
+                collectorRole = collectorRole,
+                timestamp = paymentTimestamp
+            )
+        }
+
+        if (membersToUpdate.isEmpty()) {
+            return Result.failure(IllegalStateException("ዝተመረፁ ኣባላት ኩሉ ${EqubMember.CYCLE_DAYS} መዓልቲ ዛዚሞም ኣለዉ።"))
+        }
+
+        memberDao.updateMembers(membersToUpdate)
+        if (!isCashierRestricted) {
+            membersToUpdate.forEach { updated ->
+                preferences.addPendingAdminEditedMemberId(updated.memberId)
+            }
+        }
+        if (logsToInsert.isNotEmpty()) {
+            paymentLogDao?.insertLogs(logsToInsert)
+        }
+        return Result.success(
+            BatchDailyPaymentResult(
+                updatedMembers = membersToUpdate,
+                skippedCompletedCount = skippedCompleted,
+                totalCollectedAmount = totalCollected
+            )
+        )
     }
 
     suspend fun getNextCashierUsername(): String {
@@ -314,9 +498,10 @@ class EqubRepository(
         val updated = current.copy(
             taken = taken.coerceAtLeast(0L),
             serviceFee = serviceFee.coerceAtLeast(0L),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1L)
         )
         memberDao.updateMember(updated)
+        preferences.addPendingAdminEditedMemberId(updated.memberId)
         return Result.success(updated)
     }
 
@@ -420,8 +605,12 @@ class EqubRepository(
             return Result.failure(IllegalArgumentException("በጃኹም መጀመርያ ናይ Google Apps Script Web App URL የእትዉ።"))
         }
 
+        val syncStartTs = System.currentTimeMillis()
+        val preSyncDeletedIds = settings.pendingDeletedMemberIds
+        val preSyncDirtyAdminIds = settings.pendingAdminEditedMemberIds
+
         // Step 1: Fetch remote members first and merge so offline Cashier payments
-        // and newer Admin edits on Google Sheet are both preserved.
+        // and unpushed Admin edits are preserved without reverting.
         when (val fetchResult = syncService.fetchLatestMembers(settings.webAppUrl)) {
             is SyncResult.Success -> {
                 if (fetchResult.members.isNotEmpty()) {
@@ -436,7 +625,16 @@ class EqubRepository(
         val mergedLocalMembers = memberDao.getAllMembersOnce()
         return when (val result = syncService.syncBidirectional(settings.webAppUrl, settings.deviceId, mergedLocalMembers)) {
             is SyncResult.Success -> {
-                preferences.clearPendingDeletedMemberIds()
+                preferences.removePendingDeletedMemberIds(preSyncDeletedIds)
+                // Only clear dirty flags for members that were NOT edited again while sync was in-flight
+                val latestById = memberDao.getAllMembersOnce()
+                    .associateBy { it.memberId.trim().uppercase() }
+                val idsToClear = preSyncDirtyAdminIds.filter { cleanId ->
+                    val current = latestById[cleanId]
+                    current == null || current.updatedAt <= syncStartTs
+                }.toSet()
+                preferences.removePendingAdminEditedMemberIds(idsToClear)
+
                 if (result.members.isNotEmpty()) {
                     mergeRemoteMembers(result.members)
                 }
@@ -447,33 +645,56 @@ class EqubRepository(
         }
     }
 
-    internal suspend fun mergeRemoteMembers(remoteList: List<com.example.data.remote.RemoteMemberDto>) {
+    internal suspend fun mergeRemoteMembers(remoteList: List<RemoteMemberDto>) {
         val nowMillis = System.currentTimeMillis()
         val snapshot = preferences.getSnapshot()
         val lastSyncTs = snapshot.lastSyncTimestamp
         val pendingDeletedIds = snapshot.pendingDeletedMemberIds
+        val pendingAdminEditedIds = snapshot.pendingAdminEditedMemberIds
         val todayLogs = paymentLogDao?.getAllLogsOnce().orEmpty()
             .filter { FormatUtils.isSameCalendarDay(it.timestamp, nowMillis) }
-        val existingByMemberId = memberDao.getAllMembersOnce().associateBy { it.memberId.trim().uppercase() }
-        val toSave = remoteList
+        val existingMembers = memberDao.getAllMembersOnce()
+        val existingByMemberId = existingMembers.associateBy { it.memberId.trim().uppercase() }
+        val existingBySerial = existingMembers.associateBy { it.serial }
+
+        val toUpdate = mutableListOf<EqubMember>()
+        val toInsert = mutableListOf<EqubMember>()
+        val occupiedSerialToDbId = existingMembers.associate { it.serial to it.id }.toMutableMap()
+
+        remoteList
             .filter { dto ->
                 val cleanId = dto.memberId.trim().uppercase()
                 cleanId.isNotBlank() && dto.name.isNotBlank() && cleanId !in pendingDeletedIds
             }
-            .map { dto ->
-                val existing = existingByMemberId[dto.memberId.trim().uppercase()]
+            .forEach { dto ->
+                val cleanId = dto.memberId.trim().uppercase()
+                val existing = existingByMemberId[cleanId]
                 val memberTodayLogs = todayLogs.filter { log ->
                     (existing != null && log.memberDbId == existing.id) ||
                         log.memberId.equals(dto.memberId.trim(), ignoreCase = true)
                 }
                 if (existing != null) {
-                    if (dto.updatedAt >= existing.updatedAt) {
+                    val isLocallyDirtyAdmin = cleanId in pendingAdminEditedIds
+                    val remoteStrictlyNewer = !isLocallyDirtyAdmin && dto.updatedAt > existing.updatedAt
+
+                    if (remoteStrictlyNewer) {
+                        val safeSerial = if (dto.serial > 0 &&
+                            (occupiedSerialToDbId[dto.serial] == null || occupiedSerialToDbId[dto.serial] == existing.id)
+                        ) {
+                            occupiedSerialToDbId.remove(existing.serial)
+                            occupiedSerialToDbId[dto.serial] = existing.id
+                            dto.serial
+                        } else {
+                            existing.serial
+                        }
+
                         val baseRemote = dto.toEntity(
                             existingId = existing.id,
                             existingDays = existing.days,
                             existingDayTimestamps = existing.dayTimestamps,
-                            existingCycleStartMillis = existing.cycleStartMillis
-                        )
+                            existingCycleStartMillis = existing.cycleStartMillis,
+                            fallbackUpdatedAt = dto.updatedAt
+                        ).copy(serial = safeSerial)
                         val mergedDays = baseRemote.days.toMutableMap()
                         val mergedTs = baseRemote.dayTimestamps.toMutableMap()
 
@@ -492,7 +713,6 @@ class EqubRepository(
                             }
                         }
 
-                        // Ensure timestamps are preserved from today's logs or today's remote DTO updates
                         mergedDays.forEach { (day, amt) ->
                             if ((mergedTs[day] ?: 0L) <= 0L && amt > 0L) {
                                 val existingTs = if (existing.days[day] == amt) (existing.dayTimestamps[day] ?: 0L) else 0L
@@ -508,13 +728,16 @@ class EqubRepository(
                             }
                         }
 
-                        baseRemote.copy(
-                            days = mergedDays,
-                            dayTimestamps = mergedTs,
-                            updatedAt = maxOf(baseRemote.updatedAt, existing.updatedAt, mergedTs.values.maxOrNull() ?: 0L)
+                        toUpdate.add(
+                            baseRemote.copy(
+                                days = mergedDays,
+                                dayTimestamps = mergedTs,
+                                updatedAt = maxOf(baseRemote.updatedAt, existing.updatedAt, mergedTs.values.maxOrNull() ?: 0L)
+                            )
                         )
                     } else {
-                        // Local is newer; still absorb any remote-only day payments made strictly after local update
+                        // Local Admin edit is pending OR local is newer/equal: keep all Admin metadata and local day edits/clears!
+                        // Only absorb remote-only new day payments recorded strictly after local update (e.g. from a Cashier).
                         val remoteEntity = dto.toEntity(existingId = existing.id)
                         val mergedDays = existing.days.toMutableMap()
                         val mergedTs = existing.dayTimestamps.toMutableMap()
@@ -533,18 +756,37 @@ class EqubRepository(
                                 }
                             }
                         }
-                        existing.copy(
-                            days = mergedDays,
-                            dayTimestamps = mergedTs,
-                            updatedAt = maxOf(existing.updatedAt, mergedTs.values.maxOrNull() ?: 0L)
-                        )
+                        val mergedUpdatedAt = maxOf(existing.updatedAt, mergedTs.values.maxOrNull() ?: 0L)
+                        if (mergedDays != existing.days || mergedTs != existing.dayTimestamps || mergedUpdatedAt != existing.updatedAt) {
+                            toUpdate.add(
+                                existing.copy(
+                                    days = mergedDays,
+                                    dayTimestamps = mergedTs,
+                                    updatedAt = mergedUpdatedAt
+                                )
+                            )
+                        }
                     }
                 } else {
-                    dto.toEntity(existingId = 0L)
+                    // Prevent inserting a new remote member onto a serial locked or occupied by another member
+                    val serialOwner = existingBySerial[dto.serial]
+                    val serialOwnerCleanId = serialOwner?.memberId?.trim()?.uppercase()
+                    val serialLockedByLocal = serialOwner != null &&
+                        (serialOwnerCleanId in pendingAdminEditedIds || serialOwner.updatedAt >= dto.updatedAt)
+                    if (!serialLockedByLocal && dto.serial > 0 && !occupiedSerialToDbId.containsKey(dto.serial)) {
+                        occupiedSerialToDbId[dto.serial] = -1L
+                        toInsert.add(
+                            dto.toEntity(
+                                existingId = 0L,
+                                fallbackUpdatedAt = if (dto.updatedAt > 0L) dto.updatedAt else nowMillis
+                            )
+                        )
+                    }
                 }
             }
-        if (toSave.isNotEmpty()) {
-            memberDao.insertAll(toSave)
+        toUpdate.forEach { memberDao.updateMember(it) }
+        if (toInsert.isNotEmpty()) {
+            memberDao.insertAll(toInsert)
         }
     }
 
@@ -569,11 +811,15 @@ class EqubRepository(
             settings.deviceId.isNotBlank() &&
             parsed.deviceId != settings.deviceId
 
+        val now = System.currentTimeMillis()
         val entities = parsed.members
             .filter { it.memberId.isNotBlank() && it.name.isNotBlank() }
             .mapIndexed { idx, dto ->
                 val safeSerial = if (dto.serial > 0) dto.serial else idx + 1
-                dto.copy(serial = safeSerial).toEntity(existingId = 0L)
+                dto.copy(serial = safeSerial).toEntity(
+                    existingId = 0L,
+                    fallbackUpdatedAt = now
+                ).copy(updatedAt = now)
             }
         if (entities.isEmpty()) {
             return Result.failure(IllegalArgumentException("ኣብቲ ፋይል ዝተመዝገቡ ኣባላት የለዉን።"))
@@ -581,7 +827,52 @@ class EqubRepository(
         memberDao.deleteAll()
         memberDao.insertAll(entities)
         preferences.clearPendingDeletedMemberIds()
+        preferences.setPendingAdminEditedMemberIds(entities.map { it.memberId }.toSet())
         preferences.markSeededDefault()
         return Result.success(entities.size to fromDifferentDevice)
+    }
+
+    suspend fun importXlsxBackup(bytes: ByteArray): Result<Int> {
+        val rawParsed = XlsxImportHelper.parseMembersFromXlsx(bytes)
+        if (rawParsed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("ቅርፂ Excel (.xlsx) Backup ፋይል ቅኑዕ ኣይኮነን ወይ ኣባላት የብሉን።"))
+        }
+        val seenIds = mutableSetOf<String>()
+        val usedSerials = mutableSetOf<Int>()
+        var nextFreeSerial = 1
+        val normalizedEntities = mutableListOf<EqubMember>()
+
+        rawParsed.forEach { member ->
+            val cleanId = member.memberId.trim()
+            val idKey = cleanId.uppercase()
+            if (cleanId.isNotBlank() && member.name.isNotBlank() && seenIds.add(idKey)) {
+                var assignedSerial = member.serial
+                if (assignedSerial <= 0 || assignedSerial in usedSerials) {
+                    while (nextFreeSerial in usedSerials) {
+                        nextFreeSerial++
+                    }
+                    assignedSerial = nextFreeSerial
+                }
+                usedSerials.add(assignedSerial)
+                normalizedEntities.add(
+                    member.copy(
+                        id = 0L,
+                        serial = assignedSerial,
+                        memberId = cleanId
+                    )
+                )
+            }
+        }
+
+        if (normalizedEntities.isEmpty()) {
+            return Result.failure(IllegalArgumentException("ኣብቲ Excel ፋይል ዝተመዝገቡ ኣባላት የለዉን።"))
+        }
+
+        memberDao.deleteAll()
+        memberDao.insertAll(normalizedEntities)
+        preferences.clearPendingDeletedMemberIds()
+        preferences.setPendingAdminEditedMemberIds(normalizedEntities.map { it.memberId }.toSet())
+        preferences.markSeededDefault()
+        return Result.success(normalizedEntities.size)
     }
 }

@@ -44,6 +44,9 @@ interface MemberDao {
     @Update
     suspend fun updateMember(member: EqubMember)
 
+    @Update
+    suspend fun updateMembers(members: List<EqubMember>)
+
     @Delete
     suspend fun deleteMember(member: EqubMember)
 

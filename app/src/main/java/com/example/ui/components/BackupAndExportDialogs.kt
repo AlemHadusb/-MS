@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -132,7 +130,7 @@ fun ExportSuccessDialog(
                         .height(48.dp)
                         .testTag("export_dialog_save_as_button")
                 ) {
-                    Icon(Icons.Default.SaveAs, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(EqubIcons.SaveAs, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
                     Text("ካልእ ቦታ ኣቐምጥ (Save As)")
                 }
@@ -165,7 +163,7 @@ fun RestoreBackupDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Backup መልስ (Import JSON)",
+                text = "Backup መልስ (JSON / .xlsx)",
                 fontWeight = FontWeight.Bold
             )
         },
@@ -177,7 +175,7 @@ fun RestoreBackupDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "ቅድሚ ሕዚ ዝተዓቀቡ Backup መረፁ ወይ ካብ ስልክኹም JSON ፋይል ኣምፅኡ፡",
+                    text = "ቅድሚ ሕዚ ዝተዓቀቡ JSON ወይ Excel (.xlsx) Backup መረፁ ወይ ካብ ስልክኹም ፋይል ኣምፅኡ፡",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -190,9 +188,9 @@ fun RestoreBackupDialog(
                         .height(48.dp)
                         .testTag("restore_browse_file_button")
                 ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(EqubIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("ካብ ስልኪ ፋይል ምረፅ")
+                    Text("ካብ ስልኪ ፋይል ምረፅ (.json / .xlsx)")
                 }
 
                 if (backups.isNotEmpty()) {
@@ -203,7 +201,7 @@ fun RestoreBackupDialog(
                         color = DarkGreenPrimary
                     )
 
-                    backups.take(8).forEach { entry ->
+                    backups.take(10).forEach { entry ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -220,7 +218,7 @@ fun RestoreBackupDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Description,
+                                    imageVector = EqubIcons.Description,
                                     contentDescription = null,
                                     tint = DarkGreenPrimary,
                                     modifier = Modifier.size(20.dp)
@@ -252,7 +250,7 @@ fun RestoreBackupDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "ቅድሚ ሕዚ ብ'JSON ኣውፅእ' ዝተዓቀበ ፋይል ገና የለን።",
+                            text = "ቅድሚ ሕዚ ብ'JSON ኣውፅእ' ወይ 'Excel (.xlsx) ኣውፅእ' ዝተዓቀበ ፋይል ገና የለን።",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp)
@@ -266,7 +264,7 @@ fun RestoreBackupDialog(
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(EqubIcons.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(if (showPasteBox) "JSON ፅሑፍ ሕባእ" else "JSON ፅሑፍ ብምልጣፍ መልስ")
                 }

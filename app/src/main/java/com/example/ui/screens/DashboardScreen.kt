@@ -1,7 +1,17 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AddCard
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -45,7 +50,10 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.EqubMember
 import com.example.data.model.EqubSummary
+import com.example.data.model.PaymentLog
 import com.example.security.FormatUtils
 import com.example.ui.components.BalanceText
+import com.example.ui.components.BatchMembersDailyActionBar
+import com.example.ui.components.BatchMembersDailyPaymentDialog
 import com.example.ui.components.ConnectivityPill
 import com.example.ui.components.RaayLogoAvatar
 import com.example.ui.components.SectionHeader
@@ -83,6 +94,8 @@ fun DashboardScreen(
     onViewAllMembers: () -> Unit,
     onMemberClick: (Long) -> Unit,
     onLogout: () -> Unit,
+    paymentLogs: List<PaymentLog> = emptyList(),
+    onBatchPayMembers: ((Set<Long>, () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -90,6 +103,35 @@ fun DashboardScreen(
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(30_000L)
+        }
+    }
+
+    val haptic = LocalHapticFeedback.current
+    var selectedMemberIds by remember { mutableStateOf(setOf<Long>()) }
+    var showBatchPayDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(members) {
+        val validIds = members.map { it.id }.toSet()
+        if (selectedMemberIds.any { it !in validIds }) {
+            selectedMemberIds = selectedMemberIds.filterTo(mutableSetOf()) { it in validIds }
+        }
+    }
+
+    val isSelectionMode = onBatchPayMembers != null && selectedMemberIds.isNotEmpty()
+    val previewMembers = remember(members) { members.take(5) }
+    val selectedMembers = remember(members, selectedMemberIds) {
+        members.filter { it.id in selectedMemberIds }
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedMemberIds = emptySet()
+    }
+
+    fun toggleMemberSelection(memberId: Long) {
+        selectedMemberIds = if (memberId in selectedMemberIds) {
+            selectedMemberIds - memberId
+        } else {
+            selectedMemberIds + memberId
         }
     }
 
@@ -101,7 +143,12 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = if (isSelectionMode) 136.dp else 16.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
@@ -119,7 +166,7 @@ fun DashboardScreen(
                         RaayLogoAvatar(size = 44.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "ዕቁብ ምሕደራ",
+                                text = "እምነት ዕቁብ",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = DarkGreenPrimary,
                                 fontWeight = FontWeight.Bold,
@@ -131,7 +178,7 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.CalendarMonth,
+                                    imageVector = EqubIcons.CalendarMonth,
                                     contentDescription = null,
                                     tint = DarkGreenPrimary,
                                     modifier = Modifier.size(13.dp)
@@ -173,7 +220,7 @@ fun DashboardScreen(
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                                 Icon(
-                                    imageVector = Icons.Default.Sync,
+                                    imageVector = EqubIcons.Sync,
                                     contentDescription = if (hasWebAppUrl) "ምስ Google Sheet ኣመሳስል" else "ናይ Sync URL ኣእቱ",
                                     tint = syncTint
                                 )
@@ -184,7 +231,7 @@ fun DashboardScreen(
                             modifier = Modifier.testTag("dashboard_logout_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                imageVector = EqubIcons.Logout,
                                 contentDescription = "ውፃእ",
                                 tint = DarkGreenPrimary
                             )
@@ -318,7 +365,7 @@ fun DashboardScreen(
                             .testTag("dashboard_quick_payment_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AddCard,
+                            imageVector = EqubIcons.AddCard,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -341,7 +388,7 @@ fun DashboardScreen(
                             .testTag("dashboard_add_member_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.GroupAdd,
+                            imageVector = EqubIcons.GroupAdd,
                             contentDescription = null,
                             tint = DarkGreenPrimary,
                             modifier = Modifier.size(18.dp)
@@ -362,7 +409,11 @@ fun DashboardScreen(
             item {
                 SectionHeader(
                     title = "ኣባላት ዕቁብ",
-                    subtitle = "ዝርዝር ክፍሊት ንምርኣይ ኣብ ሽም ኣባል ጠውቑ",
+                    subtitle = if (onBatchPayMembers != null) {
+                        "ዝርዝር ንምርኣይ ጠውቑ • ብምንዋሕ (Long press) ብሓንሳብ ክፈሉ"
+                    } else {
+                        "ዝርዝር ክፍሊት ንምርኣይ ኣብ ሽም ኣባል ጠውቑ"
+                    },
                     trailing = {
                         TextButton(onClick = onViewAllMembers) {
                             Text("ኩሎም (${members.size})")
@@ -371,29 +422,107 @@ fun DashboardScreen(
                 )
             }
 
-            items(members, key = { it.id }) { member ->
+            items(previewMembers, key = { it.id }) { member ->
+                val isSelected = member.id in selectedMemberIds
                 DashboardMemberRow(
                     member = member,
-                    onClick = { onMemberClick(member.id) }
+                    isSelectionMode = isSelectionMode,
+                    isSelected = isSelected,
+                    onClick = {
+                        if (isSelectionMode) {
+                            toggleMemberSelection(member.id)
+                        } else {
+                            onMemberClick(member.id)
+                        }
+                    },
+                    onLongClick = if (onBatchPayMembers != null) {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            toggleMemberSelection(member.id)
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         }
+
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 720.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            BatchMembersDailyActionBar(
+                selectedMembers = selectedMembers,
+                totalVisibleCount = previewMembers.size,
+                onSelectAllVisible = {
+                    selectedMemberIds = selectedMemberIds + previewMembers.map { it.id }
+                },
+                onClearSelection = { selectedMemberIds = emptySet() },
+                onPaySelectedClick = { showBatchPayDialog = true }
+            )
+        }
+    }
+
+    if (showBatchPayDialog && selectedMembers.isNotEmpty()) {
+        BatchMembersDailyPaymentDialog(
+            selectedMembers = selectedMembers,
+            paymentLogs = paymentLogs,
+            onDismiss = { showBatchPayDialog = false },
+            onConfirm = { payableIds ->
+                onBatchPayMembers?.invoke(payableIds) {
+                    showBatchPayDialog = false
+                    selectedMemberIds = emptySet()
+                }
+            }
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DashboardMemberRow(
     member: EqubMember,
-    onClick: () -> Unit
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
+    val clickModifier = if (onLongClick != null) {
+        Modifier
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    } else {
+        Modifier
+            .clip(cardShape)
+            .clickable(onClick = onClick)
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(clickModifier)
             .testTag("dashboard_member_card_${member.memberId}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, CardOutline),
-        shape = RoundedCornerShape(16.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) {
+                SoftGreenContainer.copy(alpha = 0.78f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ),
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected) DarkGreenPrimary else CardOutline
+        ),
+        shape = cardShape
     ) {
         Row(
             modifier = Modifier
@@ -414,7 +543,7 @@ private fun DashboardMemberRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${member.memberId} • ${member.phone} • ${member.paidDaysCount}/${EqubMember.CYCLE_DAYS} መዓልቲ",
+                    text = "${member.memberId} • ${member.phone} • ማዓልታዊ ${FormatUtils.formatNumber(member.dailyRate)} • ${member.paidDaysCount}/${EqubMember.CYCLE_DAYS}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -426,11 +555,24 @@ private fun DashboardMemberRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 BalanceText(balance = member.balance, fontSize = 15.sp)
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                when {
+                    isSelected -> Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "ተመሪፁ",
+                        tint = DarkGreenPrimary,
+                        modifier = Modifier.testTag("dashboard_member_selected_icon_${member.memberId}")
+                    )
+                    isSelectionMode -> Icon(
+                        imageVector = EqubIcons.OutlinedRadioButtonUnchecked,
+                        contentDescription = "ንምምራፅ ጠውቑ",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> Icon(
+                        imageVector = EqubIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -45,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +64,11 @@ import com.example.ui.theme.DarkGreenDeep
 import com.example.ui.theme.DarkGreenPrimary
 import com.example.ui.theme.GoldContainer
 import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.NegativeRed
+import com.example.ui.theme.NeutralBalanceDark
+import com.example.ui.theme.PositiveGreen
+import com.example.ui.theme.ServiceFeeBlue
+import com.example.ui.theme.ServiceFeeBlueContainer
 import com.example.ui.theme.SoftGreenContainer
 
 private val CalendarDarkSurface = Color(0xFF151718)
@@ -86,16 +96,23 @@ private data class CycleMonthOption(
     val totalCycleDaysInMonth: Int
 )
 
+private val CalendarMultiSelectedTint = Color(0xFF2B2710)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EthiopianEqubCalendar(
     member: EqubMember,
     selectedEqubDay: Int,
     isReadOnly: Boolean,
     isCashierMode: Boolean,
+    multiSelectedDays: Set<Int> = emptySet(),
     onSelectEqubDay: (Int) -> Unit,
     onPayOrEditEqubDay: (Int) -> Unit,
+    onLongPressEqubDay: (Int) -> Unit = {},
+    onToggleMultiDay: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val nowMillis = remember(member.id, member.days) { System.currentTimeMillis() }
     val todayJdn = remember(nowMillis) { FormatUtils.jdnFromTimestamp(nowMillis) }
     val startJdn = remember(member.cycleStartMillis, member.dayTimestamps, member.days) {
@@ -115,7 +132,7 @@ fun EthiopianEqubCalendar(
 
     // Keep displayed month synced when user taps "Pay Next Day" or jumps to an Equb day outside current month
     val targetMonthDate = remember(selectedDayJdn) { FormatUtils.jdnToEthiopian(selectedDayJdn) }
-    androidx.compose.runtime.LaunchedEffect(selectedEqubDay) {
+    androidx.compose.runtime.LaunchedEffect(selectedDayJdn) {
         displayYear = targetMonthDate.year
         displayMonth = targetMonthDate.month
     }
@@ -174,6 +191,29 @@ fun EthiopianEqubCalendar(
     val selectedPaidAmount = member.days[selectedEqubDay] ?: 0L
     val selectedPaidTimestamp = member.dayTimestamps[selectedEqubDay] ?: 0L
     val selectedEthDate = remember(selectedDayJdn) { FormatUtils.jdnToEthiopian(selectedDayJdn) }
+    val selectedDaySnapshot = remember(member, selectedEqubDay) {
+        member.computeDaySnapshot(selectedEqubDay)
+    }
+    val serviceFeeDays = remember(member.days, member.dailyRate) {
+        val result = mutableSetOf<Int>()
+        if (member.dailyRate > 0L) {
+            val cycleAmount = member.dailyRate * EqubMember.SERVICE_FEE_CYCLE_DAYS.toLong()
+            var running = 0L
+            var prevCycles = 0
+            for (d in 1..EqubMember.CYCLE_DAYS) {
+                val amt = (member.days[d] ?: 0L).coerceAtLeast(0L)
+                if (amt > 0L) {
+                    running += amt
+                    val currCycles = ((running + cycleAmount - 1L) / cycleAmount).toInt()
+                    if (currCycles > prevCycles) {
+                        result.add(d)
+                        prevCycles = currCycles
+                    }
+                }
+            }
+        }
+        result
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -327,17 +367,21 @@ fun EthiopianEqubCalendar(
                         ) {
                             weekCells.forEach { cell ->
                                 val isSelected = cell.equbDay == selectedEqubDay
+                                val isMultiSelected = cell.equbDay != null && cell.equbDay in multiSelectedDays
                                 val isToday = cell.jdn == todayJdn
                                 val isPaid = cell.paidAmount > 0L
                                 val inCycle = cell.equbDay != null
+                                val canMutateCell = !isReadOnly && inCycle && !(isCashierMode && isPaid)
 
                                 val cellBg = when {
+                                    isMultiSelected -> CalendarMultiSelectedTint
                                     isPaid && cell.isCurrentMonth -> CalendarCellPaidTint
                                     isPaid -> CalendarCellPaidTint.copy(alpha = 0.55f)
                                     else -> Color.Transparent
                                 }
 
                                 val cellBorder = when {
+                                    isMultiSelected -> BorderStroke(2.dp, CalendarGoldDot)
                                     isSelected -> BorderStroke(1.8.dp, CalendarCoralAccent)
                                     isToday -> BorderStroke(1.2.dp, CalendarGoldDot.copy(alpha = 0.7f))
                                     else -> null
@@ -356,18 +400,31 @@ fun EthiopianEqubCalendar(
                                                 Modifier
                                             }
                                         )
-                                        .clickable {
-                                            if (!cell.isCurrentMonth) {
-                                                displayYear = cell.ethDate.year
-                                                displayMonth = cell.ethDate.month
-                                            }
-                                            if (cell.equbDay != null) {
-                                                onSelectEqubDay(cell.equbDay)
-                                                if (!isReadOnly && !(isCashierMode && isPaid)) {
-                                                    onPayOrEditEqubDay(cell.equbDay)
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (!cell.isCurrentMonth) {
+                                                    displayYear = cell.ethDate.year
+                                                    displayMonth = cell.ethDate.month
+                                                }
+                                                val d = cell.equbDay ?: return@combinedClickable
+                                                onSelectEqubDay(d)
+                                                if (multiSelectedDays.isNotEmpty()) {
+                                                    if (canMutateCell) {
+                                                        onToggleMultiDay(d)
+                                                    }
+                                                } else if (canMutateCell) {
+                                                    onPayOrEditEqubDay(d)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                val d = cell.equbDay ?: return@combinedClickable
+                                                if (canMutateCell) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onSelectEqubDay(d)
+                                                    onLongPressEqubDay(d)
                                                 }
                                             }
-                                        }
+                                        )
                                         .testTag(
                                             if (cell.equbDay != null) "calendar_equb_day_${cell.equbDay}"
                                             else "calendar_cell_${cell.jdn}"
@@ -417,7 +474,14 @@ fun EthiopianEqubCalendar(
                                                         .clip(CircleShape)
                                                         .background(CalendarGoldDot)
                                                 )
-                                                if (cell.paidAmount > member.dailyRate && member.dailyRate > 0L) {
+                                                if (cell.equbDay in serviceFeeDays) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(CalendarBlueDot)
+                                                    )
+                                                } else if (cell.paidAmount > member.dailyRate && member.dailyRate > 0L) {
                                                     Box(
                                                         modifier = Modifier
                                                             .size(6.dp)
@@ -553,6 +617,35 @@ fun EthiopianEqubCalendar(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    val snapSummary = selectedDaySnapshot.summary
+                    val snapColor = when {
+                        snapSummary.balance > 0L -> PositiveGreen
+                        snapSummary.balance < 0L -> NegativeRed
+                        else -> NeutralBalanceDark
+                    }
+                    if (selectedDaySnapshot.isServiceFeeDay) {
+                        Surface(
+                            color = ServiceFeeBlueContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "ግልጋሎት ክፍሊት",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ServiceFeeBlue,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("calendar_selected_day_service_fee_badge")
+                            )
+                        }
+                    }
+                    Text(
+                        text = "ቀሪ Balance፡ ${FormatUtils.formatBirr(snapSummary.balance, showPlusSign = true)} • ${FormatUtils.formatDays(selectedDaySnapshot.cellDays, showPlusSign = true)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = snapColor,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("calendar_selected_day_balance_snapshot")
+                    )
                 }
 
                 if (!isReadOnly) {
@@ -591,7 +684,7 @@ fun EthiopianEqubCalendar(
                                 .testTag("calendar_selected_day_action_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Payments,
+                                imageVector = EqubIcons.Payments,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )

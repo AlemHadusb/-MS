@@ -21,15 +21,21 @@ data class SecuritySettingsState(
     val isDeviceBindingValid: Boolean = true,
     val adminPinHash: String = SecurityUtils.defaultAdminPinHash(),
     val autoTimeCheckEnabled: Boolean = true,
-    val webAppUrl: String = "",
+    val webAppUrl: String = AppPreferences.DEFAULT_WEB_APP_URL,
     val lastSyncTimestamp: Long = 0L,
     val hasSeededDefault: Boolean = false,
     val hasUnlockedWithPinOnce: Boolean = false,
-    val biometricEnabled: Boolean = true,
-    val pendingDeletedMemberIds: Set<String> = emptySet()
+    val biometricEnabled: Boolean = false,
+    val pendingDeletedMemberIds: Set<String> = emptySet(),
+    val pendingAdminEditedMemberIds: Set<String> = emptySet()
 )
 
 class AppPreferences(private val context: Context) {
+    companion object {
+        const val DEFAULT_WEB_APP_URL =
+            "https://script.google.com/macros/s/AKfycbwgVohfh4NBkZ_jknYI7x33GkSsn4Yt-aOAisHAF9aJIZN2C9DyBu679CnBV-BgkAG40Q/exec"
+    }
+
     private object Keys {
         val DEVICE_ID = stringPreferencesKey("device_id")
         val DEVICE_SIGNATURE = stringPreferencesKey("device_signature")
@@ -41,6 +47,7 @@ class AppPreferences(private val context: Context) {
         val HAS_UNLOCKED_WITH_PIN_ONCE = booleanPreferencesKey("has_unlocked_with_pin_once")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val PENDING_DELETED_MEMBER_IDS = stringPreferencesKey("pending_deleted_member_ids")
+        val PENDING_ADMIN_EDITED_MEMBER_IDS = stringPreferencesKey("pending_admin_edited_member_ids")
     }
 
     val settingsFlow: Flow<SecuritySettingsState> = context.dataStore.data.map { prefs ->
@@ -57,18 +64,25 @@ class AppPreferences(private val context: Context) {
             .filter { it.isNotBlank() }
             .toSet()
 
+        val adminEditedSet = (prefs[Keys.PENDING_ADMIN_EDITED_MEMBER_IDS] ?: "")
+            .split(",")
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+
         SecuritySettingsState(
             deviceId = deviceId,
             deviceSignature = signature,
             isDeviceBindingValid = bindingValid,
             adminPinHash = prefs[Keys.ADMIN_PIN_HASH] ?: SecurityUtils.defaultAdminPinHash(),
             autoTimeCheckEnabled = prefs[Keys.AUTO_TIME_CHECK_ENABLED] ?: true,
-            webAppUrl = prefs[Keys.WEB_APP_URL] ?: "",
+            webAppUrl = DEFAULT_WEB_APP_URL,
             lastSyncTimestamp = prefs[Keys.LAST_SYNC_TIMESTAMP] ?: 0L,
             hasSeededDefault = prefs[Keys.HAS_SEEDED_DEFAULT] ?: false,
             hasUnlockedWithPinOnce = prefs[Keys.HAS_UNLOCKED_WITH_PIN_ONCE] ?: false,
-            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
-            pendingDeletedMemberIds = deletedSet
+            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
+            pendingDeletedMemberIds = deletedSet,
+            pendingAdminEditedMemberIds = adminEditedSet
         )
     }
 
@@ -181,6 +195,61 @@ class AppPreferences(private val context: Context) {
     suspend fun clearPendingDeletedMemberIds() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.PENDING_DELETED_MEMBER_IDS)
+        }
+    }
+
+    suspend fun removePendingDeletedMemberIds(memberIds: Set<String>) {
+        if (memberIds.isEmpty()) return
+        val normalized = memberIds.map { it.trim().uppercase() }.toSet()
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.PENDING_DELETED_MEMBER_IDS] ?: "")
+                .split(",")
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (current.removeAll(normalized)) {
+                prefs[Keys.PENDING_DELETED_MEMBER_IDS] = current.joinToString(",")
+            }
+        }
+    }
+
+    suspend fun addPendingAdminEditedMemberId(memberId: String) {
+        val clean = memberId.trim().uppercase()
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.PENDING_ADMIN_EDITED_MEMBER_IDS] ?: "")
+                .split(",")
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            current.add(clean)
+            prefs[Keys.PENDING_ADMIN_EDITED_MEMBER_IDS] = current.joinToString(",")
+        }
+    }
+
+    suspend fun setPendingAdminEditedMemberIds(memberIds: Set<String>) {
+        val normalized = memberIds.map { it.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+        context.dataStore.edit { prefs ->
+            if (normalized.isEmpty()) {
+                prefs.remove(Keys.PENDING_ADMIN_EDITED_MEMBER_IDS)
+            } else {
+                prefs[Keys.PENDING_ADMIN_EDITED_MEMBER_IDS] = normalized.joinToString(",")
+            }
+        }
+    }
+
+    suspend fun removePendingAdminEditedMemberIds(memberIds: Set<String>) {
+        if (memberIds.isEmpty()) return
+        val normalized = memberIds.map { it.trim().uppercase() }.toSet()
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.PENDING_ADMIN_EDITED_MEMBER_IDS] ?: "")
+                .split(",")
+                .map { it.trim().uppercase() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (current.removeAll(normalized)) {
+                prefs[Keys.PENDING_ADMIN_EDITED_MEMBER_IDS] = current.joinToString(",")
+            }
         }
     }
 }

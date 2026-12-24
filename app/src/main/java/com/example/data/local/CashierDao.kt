@@ -44,4 +44,7 @@ interface PaymentLogDao {
 
     @Insert
     suspend fun insertLog(log: PaymentLog): Long
+
+    @Insert
+    suspend fun insertLogs(logs: List<PaymentLog>)
 }

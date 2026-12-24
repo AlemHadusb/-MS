@@ -23,7 +23,9 @@ data class LocalBackupEntry(
     val sourceLabel: String,
     val modifiedMs: Long,
     val sizeBytes: Long,
-    val readContent: () -> String?
+    val isXlsx: Boolean = fileName.endsWith(".xlsx", ignoreCase = true),
+    val readContent: () -> String? = { null },
+    val readBytes: () -> ByteArray? = { readContent()?.toByteArray(Charsets.UTF_8) }
 )
 
 object FileExportImportHelper {
@@ -136,21 +138,31 @@ object FileExportImportHelper {
         val entries = mutableListOf<LocalBackupEntry>()
         val seenNames = mutableSetOf<String>()
 
+        fun isBackupFileName(name: String): Boolean {
+            return name.endsWith(".json", ignoreCase = true) ||
+                name.endsWith(".xlsx", ignoreCase = true)
+        }
+
         // 1. Internal backups directory (works across all Android versions)
         runCatching {
             val backupDir = File(context.filesDir, "backups")
             if (backupDir.exists()) {
-                backupDir.listFiles { f -> f.isFile && f.name.endsWith(".json", ignoreCase = true) }
+                backupDir.listFiles { f -> f.isFile && isBackupFileName(f.name) }
                     ?.forEach { file ->
                         seenNames.add(file.name)
+                        val xlsx = file.name.endsWith(".xlsx", ignoreCase = true)
                         entries.add(
                             LocalBackupEntry(
                                 fileName = file.name,
-                                sourceLabel = "ናይ ኣፕ Backup",
+                                sourceLabel = if (xlsx) "ናይ ኣፕ Excel" else "ናይ ኣፕ JSON",
                                 modifiedMs = file.lastModified(),
                                 sizeBytes = file.length(),
+                                isXlsx = xlsx,
                                 readContent = {
-                                    runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                                    if (xlsx) null else runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                                },
+                                readBytes = {
+                                    runCatching { file.readBytes() }.getOrNull()
                                 }
                             )
                         )
@@ -158,7 +170,7 @@ object FileExportImportHelper {
             }
         }
 
-        // 2. Downloads/RaayEqub JSON files created by this app (Android 10+)
+        // 2. Downloads/EqubMihdera JSON & XLSX files (Android 10+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 val resolver = context.contentResolver
@@ -168,8 +180,8 @@ object FileExportImportHelper {
                     MediaStore.Downloads.DATE_MODIFIED,
                     MediaStore.Downloads.SIZE
                 )
-                val selection = "${MediaStore.Downloads.DISPLAY_NAME} LIKE ?"
-                val selectionArgs = arrayOf("%.json")
+                val selection = "${MediaStore.Downloads.DISPLAY_NAME} LIKE ? OR ${MediaStore.Downloads.DISPLAY_NAME} LIKE ?"
+                val selectionArgs = arrayOf("%.json", "%.xlsx")
                 resolver.query(
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                     projection,
@@ -187,6 +199,7 @@ object FileExportImportHelper {
                         val id = cursor.getLong(idCol)
                         val modifiedSec = cursor.getLong(dateCol)
                         val size = cursor.getLong(sizeCol)
+                        val xlsx = name.endsWith(".xlsx", ignoreCase = true)
                         val uri = Uri.withAppendedPath(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             id.toString()
@@ -197,7 +210,9 @@ object FileExportImportHelper {
                                 sourceLabel = "Downloads/$DOWNLOADS_SUBFOLDER",
                                 modifiedMs = modifiedSec * 1000L,
                                 sizeBytes = size,
-                                readContent = { readTextFromUri(context, uri) }
+                                isXlsx = xlsx,
+                                readContent = { if (xlsx) null else readTextFromUri(context, uri) },
+                                readBytes = { readBytesFromUri(context, uri) }
                             )
                         )
                     }
@@ -222,7 +237,7 @@ object FileExportImportHelper {
         }.getOrDefault(false)
     }
 
-    fun readTextFromUri(context: Context, uri: Uri): String? {
+    fun readBytesFromUri(context: Context, uri: Uri): ByteArray? {
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 val buffer = ByteArray(8192)
@@ -237,9 +252,13 @@ object FileExportImportHelper {
                     }
                     out.write(buffer, 0, read)
                 }
-                out.toString(Charsets.UTF_8.name())
+                out.toByteArray()
             }
         }.getOrNull()
+    }
+
+    fun readTextFromUri(context: Context, uri: Uri): String? {
+        return readBytesFromUri(context, uri)?.toString(Charsets.UTF_8)
     }
 
     fun shareExportFile(

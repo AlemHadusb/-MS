@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.PointOfSale
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +67,8 @@ fun CashierHomeScreen(
     onOpenMemberProfile: (Long) -> Unit,
     onCloseMemberProfile: () -> Unit,
     onSavePayment: (memberDbId: Long, day: Int, amount: Long, onDone: () -> Unit) -> Unit,
+    onSaveMultiDayPayment: (memberDbId: Long, days: Set<Int>, perDayAmount: Long, onDone: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onSaveBatchMembersDailyPayment: (memberDbIds: Set<Long>, onDone: () -> Unit) -> Unit = { _, _ -> },
     onSyncClick: () -> Unit,
     onLogout: () -> Unit
 ) {
@@ -167,7 +168,7 @@ fun CashierHomeScreen(
                                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                         Icon(
-                                            imageVector = Icons.Default.Sync,
+                                            imageVector = EqubIcons.Sync,
                                             contentDescription = "ምስ Google Sheet ኣመሳስል",
                                             tint = syncTint
                                         )
@@ -179,7 +180,7 @@ fun CashierHomeScreen(
                                     modifier = Modifier.testTag("cashier_logout_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                                        imageVector = EqubIcons.Logout,
                                         contentDescription = "ውፃእ",
                                         tint = DarkGreenPrimary
                                     )
@@ -209,7 +210,7 @@ fun CashierHomeScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.PointOfSale,
+                                            imageVector = EqubIcons.PointOfSale,
                                             contentDescription = null,
                                             tint = DarkGreenPrimary,
                                             modifier = Modifier.size(16.dp)
@@ -255,6 +256,9 @@ fun CashierHomeScreen(
                         onUpdateDayPayment = { day, amount ->
                             onSavePayment(selectedProfileMember.id, day, amount) {}
                         },
+                        onUpdateMultiDayPayment = { days, perDayAmount ->
+                            onSaveMultiDayPayment(selectedProfileMember.id, days, perDayAmount) {}
+                        },
                         onUpdateTakenAndFee = { _, _ -> },
                         onUpdateMemberInfo = { _, _, _, _, _, _, _ -> },
                         onDeleteMember = {}
@@ -273,7 +277,8 @@ fun CashierHomeScreen(
                         onAddMemberClick = {},
                         showAddMemberFab = false,
                         showHeader = false,
-                        paymentLogs = paymentLogs
+                        paymentLogs = paymentLogs,
+                        onBatchPayMembers = onSaveBatchMembersDailyPayment
                     )
                 }
             }

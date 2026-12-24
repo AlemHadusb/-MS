@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.ui.theme.EqubIcons
+
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,12 +20,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -104,8 +102,8 @@ private data class NavItemSpec(
 
 private val adminNavItems = listOf(
     NavItemSpec(MainTab.DASHBOARD, "ቀንዲ ገፅ", Icons.Filled.Home, Icons.Outlined.Home, "nav_dashboard"),
-    NavItemSpec(MainTab.MEMBERS, "ኣባላት", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_members"),
-    NavItemSpec(MainTab.REPORT, "ሪፖርት", Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_report"),
+    NavItemSpec(MainTab.MEMBERS, "ኣባላት", EqubIcons.Groups, EqubIcons.OutlinedGroups, "nav_members"),
+    NavItemSpec(MainTab.REPORT, "ሪፖርት", EqubIcons.Assessment, EqubIcons.OutlinedAssessment, "nav_report"),
     NavItemSpec(MainTab.SETTINGS, "ተወሳኺ", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
 )
 
@@ -193,12 +191,12 @@ fun RaayEqubApp(
     val handleImportedUri: (Uri?) -> Unit = { uri ->
         if (uri != null) {
             scope.launch {
-                val content = withContext(Dispatchers.IO) {
-                    FileExportImportHelper.readTextFromUri(context, uri)
+                val bytes = withContext(Dispatchers.IO) {
+                    FileExportImportHelper.readBytesFromUri(context, uri)
                 }
-                if (content != null) {
+                if (bytes != null) {
                     showRestoreBackupDialog = false
-                    viewModel.importJsonBackup(content)
+                    viewModel.importBackupBytes(bytes, uri.lastPathSegment ?: "")
                 } else {
                     viewModel.showMessage("ፋይል ምንባብ ኣይተኻእለን።")
                 }
@@ -214,18 +212,19 @@ fun RaayEqubApp(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? -> handleImportedUri(uri) }
 
-    val exportXlsxSafely: (MemberFilter) -> Unit = { filter ->
+    val exportXlsxSafely: (MemberFilter, Boolean) -> Unit = { filter, alsoSaveInternalBackup ->
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = viewModel.generateXlsxBytes(filter)
                     val suffix = XlsxExportHelper.filterFileSuffix(filter)
-                    val fileName = "equb_mihdera_${suffix}_${System.currentTimeMillis()}.xlsx"
+                    val fileName = "emnet_equb_${suffix}_${System.currentTimeMillis()}.xlsx"
                     FileExportImportHelper.saveExportBytes(
                         context = context,
                         fileName = fileName,
                         mimeType = XlsxExportHelper.XLSX_MIME_TYPE,
-                        bytes = bytes
+                        bytes = bytes,
+                        alsoSaveInternalBackup = alsoSaveInternalBackup
                     )
                 }.getOrNull()
             }
@@ -238,35 +237,12 @@ fun RaayEqubApp(
         }
     }
 
-    val exportCsvSafely = {
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val csv = viewModel.generateCsvContent()
-                    val fileName = "equb_mihdera_report_${System.currentTimeMillis()}.csv"
-                    FileExportImportHelper.saveExportFile(
-                        context = context,
-                        fileName = fileName,
-                        mimeType = "text/csv",
-                        content = csv
-                    )
-                }.getOrNull()
-            }
-            if (result != null) {
-                pendingSaveAsCachePath = result.cacheFile.absolutePath
-                latestExportResult = result
-            } else {
-                viewModel.showMessage("CSV ምድላው ኣይተኻእለን።")
-            }
-        }
-    }
-
     val exportJsonSafely = {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val json = viewModel.generateJsonContent()
-                    val fileName = "raay_equb_backup_${System.currentTimeMillis()}.json"
+                    val fileName = "emnet_equb_backup_${System.currentTimeMillis()}.json"
                     FileExportImportHelper.saveExportFile(
                         context = context,
                         fileName = fileName,
@@ -292,7 +268,7 @@ fun RaayEqubApp(
                     val apkBytes = MemberMiniAppGenerator.loadMemberMiniApkBytes(context)
                     FileExportImportHelper.saveExportBytes(
                         context = context,
-                        fileName = "equb_mihdera_member_mini.apk",
+                        fileName = "emnet_equb_member_mini.apk",
                         mimeType = MemberMiniAppGenerator.MINI_APP_APK_MIME_TYPE,
                         bytes = apkBytes
                     )
@@ -315,7 +291,7 @@ fun RaayEqubApp(
                     val html = MemberMiniAppGenerator.generateHtml(targetUrl, logoUri)
                     FileExportImportHelper.saveExportFile(
                         context = context,
-                        fileName = "equb_mihdera_member_mini.html",
+                        fileName = "emnet_equb_member_mini.html",
                         mimeType = "text/html",
                         content = html
                     )
@@ -417,6 +393,8 @@ fun RaayEqubApp(
                 onOpenMemberProfile = viewModel::openMemberProfile,
                 onCloseMemberProfile = viewModel::closeMemberProfile,
                 onSavePayment = viewModel::recordDayPayment,
+                onSaveMultiDayPayment = viewModel::recordMultiDayPayments,
+                onSaveBatchMembersDailyPayment = viewModel::recordBatchMembersDailyPayments,
                 onSyncClick = { viewModel.syncWithGoogleSheet() },
                 onLogout = { viewModel.logout() }
             )
@@ -556,6 +534,9 @@ fun RaayEqubApp(
                                     onUpdateDayPayment = { day, amount ->
                                         viewModel.recordDayPayment(selectedProfileMember.id, day, amount)
                                     },
+                                    onUpdateMultiDayPayment = { days, perDayAmount ->
+                                        viewModel.recordMultiDayPayments(selectedProfileMember.id, days, perDayAmount)
+                                    },
                                     onUpdateTakenAndFee = { taken, fee ->
                                         viewModel.updateTakenAndServiceFee(selectedProfileMember.id, taken, fee)
                                     },
@@ -588,7 +569,9 @@ fun RaayEqubApp(
                                         onOpenSettingsForSync = { viewModel.selectTab(MainTab.SETTINGS) },
                                         onViewAllMembers = { viewModel.selectTab(MainTab.MEMBERS) },
                                         onMemberClick = viewModel::openMemberProfile,
-                                        onLogout = { viewModel.logout() }
+                                        onLogout = { viewModel.logout() },
+                                        paymentLogs = paymentLogs,
+                                        onBatchPayMembers = viewModel::recordBatchMembersDailyPayments
                                     )
 
                                     MainTab.MEMBERS -> MembersScreen(
@@ -600,11 +583,8 @@ fun RaayEqubApp(
                                         onFilterChange = viewModel::updateMemberFilter,
                                         onMemberClick = viewModel::openMemberProfile,
                                         onAddMemberClick = openAddMemberDialog,
-                                        cashiers = cashiers,
                                         paymentLogs = paymentLogs,
-                                        selectedCollectorFilter = uiState.selectedCollectorFilter,
-                                        onCollectorFilterChange = viewModel::updateCollectorFilter,
-                                        onExportXlsx = exportXlsxSafely
+                                        onBatchPayMembers = viewModel::recordBatchMembersDailyPayments
                                     )
 
                                     MainTab.QUICK_PAYMENT -> QuickPaymentScreen(
@@ -621,8 +601,6 @@ fun RaayEqubApp(
                                         paymentLogs = paymentLogs,
                                         selectedCollectorFilter = uiState.selectedCollectorFilter,
                                         onCollectorFilterChange = viewModel::updateCollectorFilter,
-                                        onExportXlsxClick = exportXlsxSafely,
-                                        onExportCsvClick = { exportCsvSafely() },
                                         onMemberClick = viewModel::openMemberProfile
                                     )
 
@@ -646,7 +624,7 @@ fun RaayEqubApp(
                                                 val shareFile = withContext(Dispatchers.IO) {
                                                     runCatching {
                                                         val dir = File(context.cacheDir, "mini_app").apply { mkdirs() }
-                                                        val file = File(dir, "equb_mihdera_member_mini.apk")
+                                                        val file = File(dir, "emnet_equb_member_mini.apk")
                                                         file.writeBytes(MemberMiniAppGenerator.loadMemberMiniApkBytes(context))
                                                         file
                                                     }.getOrNull()
@@ -656,7 +634,7 @@ fun RaayEqubApp(
                                                     file = shareFile,
                                                     mimeType = MemberMiniAppGenerator.MINI_APP_APK_MIME_TYPE,
                                                     chooserTitle = "ንተሳታፊ ሚኒ ኣፕ APK ስደድ",
-                                                    subject = "ዕቁብ ምሕደራ — ናይ ተሳታፊ ሚኒ ኣፕ (.apk)",
+                                                    subject = "እምነት ዕቁብ — ናይ ተሳታፊ ሚኒ ኣፕ (.apk)",
                                                     extraText = MemberMiniAppGenerator.buildMemberShareMessage(targetUrl)
                                                 )
                                                 if (!shared) {
@@ -668,8 +646,10 @@ fun RaayEqubApp(
                                             exportMiniHtmlSafely(targetUrl)
                                         },
                                         onExportJsonBackup = { exportJsonSafely() },
-                                        onExportCsvBackup = { exportCsvSafely() },
-                                        onImportJsonBackup = { openRestoreDialogSafely() },
+                                        onExportXlsxFiltered = { filter ->
+                                            exportXlsxSafely(filter, filter == MemberFilter.ALL)
+                                        },
+                                        onImportBackup = { openRestoreDialogSafely() },
                                         onToggleAutoTimeCheck = viewModel::setAutoTimeCheckEnabled,
                                         onToggleBiometric = viewModel::setBiometricEnabled,
                                         onChangePin = viewModel::changeAdminPin,
@@ -748,10 +728,10 @@ fun RaayEqubApp(
                     backups = localBackups,
                     onSelectLocalBackup = { entry ->
                         scope.launch {
-                            val content = withContext(Dispatchers.IO) { entry.readContent() }
-                            if (content != null) {
+                            val bytes = withContext(Dispatchers.IO) { entry.readBytes() }
+                            if (bytes != null) {
                                 showRestoreBackupDialog = false
-                                viewModel.importJsonBackup(content)
+                                viewModel.importBackupBytes(bytes, entry.fileName)
                             } else {
                                 viewModel.showMessage("ናይ Backup ፋይል ምንባብ ኣይተኻእለን።")
                             }
@@ -759,7 +739,13 @@ fun RaayEqubApp(
                     },
                     onBrowseDeviceFile = {
                         val opened = runCatching {
-                            importOpenDocLauncher.launch(arrayOf("*/*"))
+                            importOpenDocLauncher.launch(
+                                arrayOf(
+                                    "application/json",
+                                    XlsxExportHelper.XLSX_MIME_TYPE,
+                                    "*/*"
+                                )
+                            )
                             true
                         }.getOrElse {
                             runCatching {

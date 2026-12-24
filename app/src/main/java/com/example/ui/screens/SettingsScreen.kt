@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -18,29 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AddCard
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -64,8 +54,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.model.EqubCashier
+import com.example.data.model.MemberFilter
 import com.example.data.model.PaymentLog
-import com.example.security.FormatUtils
 import com.example.ui.components.AddCashierDialog
 import com.example.ui.components.CashiersManagementCard
 import com.example.ui.components.ConnectivityPill
@@ -73,8 +63,10 @@ import com.example.ui.components.DeveloperInfoCard
 import com.example.ui.components.ResetCashierPinDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.CardOutline
+import com.example.ui.theme.DarkGreenDeep
 import com.example.ui.theme.DarkGreenPrimary
 import com.example.ui.theme.NegativeRed
+import com.example.ui.theme.PositiveGreen
 import com.example.ui.viewmodel.EqubUiState
 
 @Composable
@@ -94,8 +86,8 @@ fun SettingsScreen(
     onShareMemberMiniApp: (String) -> Unit,
     onDownloadMemberMiniHtml: (String) -> Unit = {},
     onExportJsonBackup: () -> Unit,
-    onExportCsvBackup: () -> Unit,
-    onImportJsonBackup: () -> Unit,
+    onExportXlsxFiltered: (MemberFilter) -> Unit,
+    onImportBackup: () -> Unit,
     onToggleAutoTimeCheck: (Boolean) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onChangePin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit,
@@ -103,9 +95,7 @@ fun SettingsScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var urlInput by remember(uiState.settings.webAppUrl) { mutableStateOf(uiState.settings.webAppUrl) }
     var showChangePinDialog by remember { mutableStateOf(false) }
-    var showAppsScriptGuide by remember { mutableStateOf(false) }
     var showAddCashierDialog by remember { mutableStateOf(false) }
     var suggestedCashierUsername by remember { mutableStateOf("C001") }
     var cashierForPinReset by remember { mutableStateOf<EqubCashier?>(null) }
@@ -165,7 +155,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.AddCard,
+                                    imageVector = EqubIcons.AddCard,
                                     contentDescription = null,
                                     tint = DarkGreenPrimary,
                                     modifier = Modifier
@@ -188,7 +178,7 @@ fun SettingsScreen(
                             }
                         }
                         Icon(
-                            imageVector = Icons.Default.ChevronRight,
+                            imageVector = EqubIcons.ChevronRight,
                             contentDescription = "ክፍሊት ክፈት",
                             tint = DarkGreenPrimary
                         )
@@ -213,103 +203,10 @@ fun SettingsScreen(
                 )
             }
 
-            // Google Sheet Sync Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, CardOutline),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "Google Apps Script Web App Sync",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            text = "መወዳእታ ዝተመሳሰለሉ እዋን፡ ${FormatUtils.formatTimestamp(uiState.settings.lastSyncTimestamp)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        OutlinedTextField(
-                            value = urlInput,
-                            onValueChange = { urlInput = it },
-                            label = { Text("Google Apps Script Web App URL") },
-                            placeholder = { Text("https://script.google.com/macros/s/.../exec") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("web_app_url_input")
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { onSaveWebAppUrl(urlInput) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("save_url_button")
-                            ) {
-                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("URL ዓቅብ")
-                            }
-
-                            Button(
-                                onClick = {
-                                    if (urlInput.trim() != uiState.settings.webAppUrl) {
-                                        onSaveWebAppUrl(urlInput)
-                                    }
-                                    onSyncNow()
-                                },
-                                enabled = uiState.isOnline && !uiState.isSyncing && urlInput.isNotBlank(),
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary),
-                                modifier = Modifier
-                                    .weight(1.3f)
-                                    .height(48.dp)
-                                    .testTag("sync_now_button")
-                            ) {
-                                if (uiState.isSyncing) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.size(4.dp))
-                                    Text("ምስ Google Sheet ኣመሳስል")
-                                }
-                            }
-                        }
-
-                        TextButton(
-                            onClick = { showAppsScriptGuide = true },
-                            modifier = Modifier.align(Alignment.End)
-                        ) {
-                            Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text("ናይ Google Apps Script ኮድ ርአ")
-                        }
-                    }
-                }
-            }
-
             // Member Mini App APK Download & Share Card
             item {
                 val clipboard = LocalClipboardManager.current
-                val effectiveUrl = urlInput.trim().ifBlank { uiState.settings.webAppUrl.trim() }
+                val effectiveUrl = uiState.settings.webAppUrl.trim()
                 val hasValidUrl = effectiveUrl.startsWith("https://") || effectiveUrl.startsWith("http://")
 
                 Card(
@@ -329,7 +226,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PhoneAndroid,
+                                imageVector = EqubIcons.PhoneAndroid,
                                 contentDescription = null,
                                 tint = DarkGreenPrimary
                             )
@@ -346,7 +243,7 @@ fun SettingsScreen(
                         )
                         if (!hasValidUrl) {
                             Text(
-                                text = "ምኽሪ፡ ተሳተፍቲ ምስ Google Sheet ክራኸቡ ላዕሊ ዘሎ Sync URL ኣቐዲምኩም ዓቅቡ።",
+                                text = "ምኽሪ፡ ናይ Google Sheet መስመር ድሕሪ ምትእስሳር ተሳተፍቲ ብቀጥታ ክራኸቡ ይኽእሉ።",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NegativeRed,
                                 fontWeight = FontWeight.SemiBold
@@ -370,7 +267,7 @@ fun SettingsScreen(
                                     .height(48.dp)
                                     .testTag("download_member_mini_app_button")
                             ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(EqubIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
                                 Text("APK ኣውርድ")
                             }
@@ -402,16 +299,16 @@ fun SettingsScreen(
                                 onClick = {
                                     if (hasValidUrl) {
                                         clipboard.setText(AnnotatedString(effectiveUrl))
-                                        onShowMessage("ናይ ተሳታፊ Sync URL ተቐዲሑ ኣሎ።")
+                                        onShowMessage("ቋሚ ናይ ተሳታፊ ሊንክ ተቐዲሑ ኣሎ።")
                                     } else {
-                                        onShowMessage("መጀመርያ Sync URL የእትዉ።")
+                                        onShowMessage("መጀመርያ ሊንክ ኣየተኣሳሰረን።")
                                     }
                                 },
                                 modifier = Modifier.testTag("copy_member_sync_url_button")
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(EqubIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
-                                Text("Sync URL ቅዳሕ")
+                                Text("ሊንክ ቅዳሕ")
                             }
 
                             TextButton(
@@ -424,7 +321,7 @@ fun SettingsScreen(
                                 enabled = hasValidUrl,
                                 modifier = Modifier.testTag("download_member_mini_html_button")
                             ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(EqubIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
                                 Text("HTML ኣውርድ")
                             }
@@ -453,51 +350,74 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "ሙሉእ መዝገብ ኣብ ስልኪ ብJSON ወይ CSV/Excel ዓቅቡ ወይ ዝነበረ Backup መልሱ።",
+                            text = "ሙሉእ መዝገብ ኣብ ስልኪ ብJSON ወይ Excel (.xlsx) ዓቅቡ ወይ ዝነበረ Backup መልሱ።",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onExportJsonBackup,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("export_json_button")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("JSON ኣውፅእ")
-                            }
+                        Text(
+                            text = "Excel (.xlsx) ብመደብ ኣውፅእ",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
 
-                            OutlinedButton(
-                                onClick = onExportCsvBackup,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("settings_export_csv_button")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("CSV ኣውፅእ")
-                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SettingsXlsxFilterButton(
+                                label = "ኩሎም .xlsx",
+                                accentColor = DarkGreenPrimary,
+                                onClick = { onExportXlsxFiltered(MemberFilter.ALL) },
+                                testTag = "settings_export_xlsx_all"
+                            )
+                            SettingsXlsxFilterButton(
+                                label = "ኣሉታ .xlsx",
+                                accentColor = NegativeRed,
+                                onClick = { onExportXlsxFiltered(MemberFilter.NEGATIVE) },
+                                testTag = "settings_export_xlsx_negative"
+                            )
+                            SettingsXlsxFilterButton(
+                                label = "ኣወንታ .xlsx",
+                                accentColor = PositiveGreen,
+                                onClick = { onExportXlsxFiltered(MemberFilter.POSITIVE) },
+                                testTag = "settings_export_xlsx_positive"
+                            )
+                            SettingsXlsxFilterButton(
+                                label = "ዜሮ .xlsx",
+                                accentColor = DarkGreenDeep,
+                                onClick = { onExportXlsxFiltered(MemberFilter.ZERO) },
+                                testTag = "settings_export_xlsx_zero"
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onExportJsonBackup,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("export_json_button")
+                        ) {
+                            Icon(EqubIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("JSON Backup ኣውፅእ")
                         }
 
                         Button(
-                            onClick = onImportJsonBackup,
+                            onClick = onImportBackup,
                             colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("import_json_button")
+                                .testTag("import_backup_button")
                         ) {
-                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(EqubIcons.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(6.dp))
-                            Text("Backup መልስ (Import JSON)")
+                            Text("Backup መልስ (JSON / .xlsx)")
                         }
                     }
                 }
@@ -521,7 +441,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Security, contentDescription = null, tint = DarkGreenPrimary)
+                            Icon(EqubIcons.Security, contentDescription = null, tint = DarkGreenPrimary)
                             Text(
                                 text = "ውሕስነትን ምርግጋፅ መሳርሒን",
                                 style = MaterialTheme.typography.titleMedium,
@@ -568,7 +488,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Fingerprint,
+                                    imageVector = EqubIcons.Fingerprint,
                                     contentDescription = null,
                                     tint = DarkGreenPrimary,
                                     modifier = Modifier.size(20.dp)
@@ -612,7 +532,7 @@ fun SettingsScreen(
                                 .height(48.dp)
                                 .testTag("change_pin_button")
                         ) {
-                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(EqubIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(6.dp))
                             Text("PIN ኣመሓዳሪ ቀይር")
                         }
@@ -625,7 +545,7 @@ fun SettingsScreen(
                                 .height(48.dp)
                                 .testTag("settings_logout_button")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(EqubIcons.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(6.dp))
                             Text("ካብ ኣመሓዳሪ ውፃእ / ዓፁ")
                         }
@@ -647,13 +567,6 @@ fun SettingsScreen(
                     if (success) showChangePinDialog = false
                 }
             }
-        )
-    }
-
-    if (showAppsScriptGuide) {
-        AppsScriptGuideDialog(
-            onDismiss = { showAppsScriptGuide = false },
-            onCopied = { onShowMessage("ናይ Google Apps Script ኮድ ተቐዲሑ ኣሎ።") }
         )
     }
 
@@ -776,84 +689,38 @@ private fun ChangePinDialog(
 }
 
 @Composable
-private fun AppsScriptGuideDialog(
-    onDismiss: () -> Unit,
-    onCopied: () -> Unit
+private fun SettingsXlsxFilterButton(
+    label: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+    testTag: String
 ) {
-    val clipboard = LocalClipboardManager.current
-    val scriptSnippet = remember {
-        """
-        function doGet(e) {
-          var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-          var rows = sheet.getDataRange().getValues();
-          var members = [];
-          for (var i = 1; i < rows.length; i++) {
-            var r = rows[i];
-            if (!r[1]) continue;
-            members.push({
-              serial: Number(r[0]),
-              memberId: String(r[1]),
-              name: String(r[2]),
-              phone: String(r[3]),
-              dailyRate: Number(r[4]) || 0,
-              taken: Number(r[6]) || 0,
-              serviceFee: Number(r[7]) || 0,
-              days: r[9] ? JSON.parse(r[9]) : {},
-              updatedAt: Number(r[10]) || 0,
-              dayTimestamps: r[11] ? JSON.parse(r[11]) : {}
-            });
-          }
-          return ContentService.createTextOutput(JSON.stringify({ members: members }))
-            .setMimeType(ContentService.MimeType.JSON);
-        }
-
-        function doPost(e) {
-          var data = JSON.parse(e.postData.contents);
-          var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-          sheet.clearContents();
-          sheet.appendRow(["Serial","MemberID","Name","Phone","DailyRate","Collected","Taken","ServiceFee","Balance","DaysJSON","UpdatedAt","DayTimestampsJSON"]);
-          (data.members || []).forEach(function(m) {
-            sheet.appendRow([m.serial, m.memberId, m.name, m.phone, m.dailyRate, m.collected, m.taken, m.serviceFee, m.balance, JSON.stringify(m.days || {}), m.updatedAt, JSON.stringify(m.dayTimestamps || {})]);
-          });
-          return ContentService.createTextOutput(JSON.stringify({ status: "ok" }))
-            .setMimeType(ContentService.MimeType.JSON);
-        }
-        """.trimIndent()
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = accentColor.copy(alpha = 0.08f),
+            contentColor = accentColor
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = EqubIcons.Download,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.size(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Google Apps Script Web App ኮድ", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "ነዚ ኮድ ኣብ Google Sheet > Extensions > Apps Script ኣእቲኹም Deploy > Web App (Anyone) ግበሩ፡",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = scriptSnippet,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    clipboard.setText(AnnotatedString(scriptSnippet))
-                    onCopied()
-                    onDismiss()
-                }
-            ) {
-                Text("ኮድ ቅዳሕ")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("ዕፀው")
-            }
-        }
-    )
 }
+

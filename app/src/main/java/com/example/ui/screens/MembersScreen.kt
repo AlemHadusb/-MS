@@ -1,8 +1,18 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,14 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.PersonSearch
-import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -40,39 +46,43 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.EqubCashier
 import com.example.data.model.EqubMember
 import com.example.data.model.MemberFilter
 import com.example.data.model.PaymentLog
 import com.example.data.model.TodayPaymentFilter
 import com.example.security.FormatUtils
 import com.example.ui.components.BalanceText
+import com.example.ui.components.BatchMembersDailyActionBar
+import com.example.ui.components.BatchMembersDailyPaymentDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.balanceContainerColor
 import com.example.ui.theme.CardOutline
-import com.example.ui.theme.DarkGreenDeep
 import com.example.ui.theme.DarkGreenPrimary
 import com.example.ui.theme.NegativeRed
 import com.example.ui.theme.NegativeRedContainer
 import com.example.ui.theme.PositiveGreen
 import com.example.ui.theme.PositiveGreenContainer
 import com.example.ui.theme.SoftGreenContainer
-import com.example.ui.theme.SoftOliveSurface
-import com.example.ui.viewmodel.EqubViewModel
 
 @Composable
 fun MembersScreen(
@@ -88,13 +98,38 @@ fun MembersScreen(
     showHeader: Boolean = true,
     todayPaymentFilter: TodayPaymentFilter = TodayPaymentFilter.ALL,
     onTodayPaymentFilterChange: ((TodayPaymentFilter) -> Unit)? = null,
-    cashiers: List<EqubCashier> = emptyList(),
     paymentLogs: List<PaymentLog> = emptyList(),
-    selectedCollectorFilter: String = EqubViewModel.COLLECTOR_FILTER_ALL,
-    onCollectorFilterChange: ((String) -> Unit)? = null,
-    onExportXlsx: ((MemberFilter) -> Unit)? = null,
+    onBatchPayMembers: ((Set<Long>, () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    var selectedMemberIds by remember { mutableStateOf(setOf<Long>()) }
+    var showBatchPayDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(allMembers) {
+        val validIds = allMembers.map { it.id }.toSet()
+        if (selectedMemberIds.any { it !in validIds }) {
+            selectedMemberIds = selectedMemberIds.filterTo(mutableSetOf()) { it in validIds }
+        }
+    }
+
+    val isSelectionMode = onBatchPayMembers != null && selectedMemberIds.isNotEmpty()
+    val selectedMembers = remember(allMembers, selectedMemberIds) {
+        allMembers.filter { it.id in selectedMemberIds }
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedMemberIds = emptySet()
+    }
+
+    fun toggleMemberSelection(memberId: Long) {
+        selectedMemberIds = if (memberId in selectedMemberIds) {
+            selectedMemberIds - memberId
+        } else {
+            selectedMemberIds + memberId
+        }
+    }
+
     val allCount = allMembers.size
     val negativeCount = allMembers.count { it.balance < 0L }
     val positiveCount = allMembers.count { it.balance > 0L }
@@ -108,60 +143,39 @@ fun MembersScreen(
     val unpaidTodayCount = remember(allMembers, paymentLogs, nowMillis) {
         allMembers.count { !it.hasPaidToday(nowMillis, paymentLogs) }
     }
-    val collectorSummaries = remember(cashiers, paymentLogs, nowMillis) {
-        EqubViewModel.computeTodayCollectorSummaries(cashiers, paymentLogs, nowMillis)
-    }
-    val todayLogs = remember(paymentLogs, nowMillis) {
-        paymentLogs.filter { FormatUtils.isSameCalendarDay(it.timestamp, nowMillis) }
-    }
-    val normalizedCollectorFilter = selectedCollectorFilter.trim().uppercase()
-    val isCollectorFiltered = onCollectorFilterChange != null &&
-        normalizedCollectorFilter != EqubViewModel.COLLECTOR_FILTER_ALL
-    val todayLogsForSelectedCollector = remember(todayLogs, normalizedCollectorFilter, isCollectorFiltered) {
-        if (!isCollectorFiltered) {
-            todayLogs
-        } else {
-            todayLogs.filter { EqubViewModel.matchesCollectorFilter(it, normalizedCollectorFilter) }
-        }
-    }
-    val todayTotalForSelectedCollector = remember(todayLogsForSelectedCollector) {
-        todayLogsForSelectedCollector.sumOf { it.amount }
-    }
-    val todayCollectedByMemberForCollector = remember(todayLogsForSelectedCollector, isCollectorFiltered) {
-        if (!isCollectorFiltered) {
-            emptyMap()
-        } else {
-            todayLogsForSelectedCollector.groupBy { it.memberDbId }
-                .mapValues { (_, list) -> list.sumOf { it.amount } }
-        }
-    }
-    val selectedCollectorSummary = collectorSummaries.firstOrNull {
-        it.username.equals(normalizedCollectorFilter, ignoreCase = true)
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
-                .align(Alignment.TopCenter)
+                .align(Alignment.TopCenter),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (showHeader) 12.dp else 8.dp,
+                bottom = when {
+                    isSelectionMode -> 136.dp
+                    showAddMemberFab -> 88.dp
+                    else -> 16.dp
+                }
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (showHeader) 10.dp else 8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = 16.dp,
-                        vertical = if (showHeader) 12.dp else 6.dp
-                    ),
-                verticalArrangement = Arrangement.spacedBy(if (showHeader) 10.dp else 7.dp)
-            ) {
-                if (showHeader) {
+            if (showHeader) {
+                item(key = "members_header") {
                     SectionHeader(
                         title = "ኣባላት ዕቁብ",
-                        subtitle = "ብሽም፣ ስልኪ ወይ መፍለይ ቁፅሪ ድለዩ"
+                        subtitle = if (onBatchPayMembers != null) {
+                            "ብሽም፣ ስልኪ ወይ መፍለይ ቁፅሪ ድለዩ • ብምንዋሕ (Long press) ብሓንሳብ ክፈሉ"
+                        } else {
+                            "ብሽም፣ ስልኪ ወይ መፍለይ ቁፅሪ ድለዩ"
+                        }
                     )
                 }
+            }
 
+            item(key = "members_search") {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -182,8 +196,10 @@ fun MembersScreen(
                         .fillMaxWidth()
                         .testTag("members_search_input")
                 )
+            }
 
-                // Four filter chips with live member counts
+            // Four balance filter chips with live member counts (scrolls upward with list)
+            item(key = "members_balance_filters") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -260,280 +276,159 @@ fun MembersScreen(
                         modifier = Modifier.testTag("filter_chip_zero")
                     )
                 }
+            }
 
-                // Admin 1-tap Export to .xlsx bar for All / Negative / Positive / Zero
-                if (onExportXlsx != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        XlsxQuickExportButton(
-                            label = "ኩሎም .xlsx",
-                            isHighlighted = activeFilter == MemberFilter.ALL,
-                            accentColor = DarkGreenPrimary,
-                            onClick = { onExportXlsx(MemberFilter.ALL) },
-                            testTag = "members_export_xlsx_all"
-                        )
-                        XlsxQuickExportButton(
-                            label = "ኣሉታ .xlsx",
-                            isHighlighted = activeFilter == MemberFilter.NEGATIVE,
-                            accentColor = NegativeRed,
-                            onClick = { onExportXlsx(MemberFilter.NEGATIVE) },
-                            testTag = "members_export_xlsx_negative"
-                        )
-                        XlsxQuickExportButton(
-                            label = "ኣወንታ .xlsx",
-                            isHighlighted = activeFilter == MemberFilter.POSITIVE,
-                            accentColor = PositiveGreen,
-                            onClick = { onExportXlsx(MemberFilter.POSITIVE) },
-                            testTag = "members_export_xlsx_positive"
-                        )
-                        XlsxQuickExportButton(
-                            label = "ዜሮ .xlsx",
-                            isHighlighted = activeFilter == MemberFilter.ZERO,
-                            accentColor = DarkGreenDeep,
-                            onClick = { onExportXlsx(MemberFilter.ZERO) },
-                            testTag = "members_export_xlsx_zero"
-                        )
-                    }
-                }
-
-                // Admin Today Cashier Collection Filter (C001, C002, Admin)
-                if (onCollectorFilterChange != null && (collectorSummaries.isNotEmpty() || todayLogs.isNotEmpty())) {
-                    val totalTodayAllCollectors = todayLogs.sumOf { it.amount }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = !isCollectorFiltered,
-                            onClick = { onCollectorFilterChange(EqubViewModel.COLLECTOR_FILTER_ALL) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.PointOfSale,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = "ሎማዓንቲ ኩሎም (${FormatUtils.formatNumber(totalTodayAllCollectors)} ብር)",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = DarkGreenPrimary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("members_collector_chip_all")
-                        )
-
-                        collectorSummaries.forEach { collector ->
-                            val selected = normalizedCollectorFilter == collector.username.uppercase()
-                            val shortCode = if (collector.role == "ADMIN") "ኣመሓዳሪ" else collector.username
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onCollectorFilterChange(collector.username) },
-                                label = {
-                                    Text(
-                                        text = "$shortCode (${FormatUtils.formatNumber(collector.todayAmount)} ብር)",
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = SoftOliveSurface,
-                                    selectedContainerColor = DarkGreenDeep,
-                                    selectedLabelColor = Color.White
-                                ),
-                                modifier = Modifier.testTag("members_collector_chip_${collector.username}")
-                            )
-                        }
-                    }
-                }
-
-                // Compact summary strip showing filtered Balance AND (in Cashier/User view) Red/Green Today Paid/Unpaid filter pills
+            // Compact summary strip showing filtered Balance AND (in Cashier/User view) Red/Green Today Paid/Unpaid filter pills
+            item(key = "members_summary_strip") {
                 Surface(
-                    color = if (isCollectorFiltered) SoftGreenContainer else balanceContainerColor(filteredTotalBalance),
+                    color = balanceContainerColor(filteredTotalBalance),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, CardOutline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = if (onTodayPaymentFilterChange != null) 10.dp else 14.dp,
-                                vertical = if (onTodayPaymentFilterChange != null) 8.dp else 10.dp
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (isCollectorFiltered) {
-                            val collectorLabel = selectedCollectorSummary?.let {
-                                if (it.role == "ADMIN") "ኣመሓዳሪ" else "${it.username} (${it.displayName})"
-                            } ?: normalizedCollectorFilter
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    if (onTodayPaymentFilterChange != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Text(
-                                    text = "ሎማዓንቲ ብ $collectorLabel ዝተኣከበ (${todayLogsForSelectedCollector.size})፡",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = DarkGreenDeep,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = FormatUtils.formatBirr(todayTotalForSelectedCollector),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = DarkGreenPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.testTag("members_selected_collector_today_total")
-                                )
-                            }
-                        }
-
-                        if (onTodayPaymentFilterChange != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                                ) {
-                                    Text(
-                                        text = "ድምር Balance (${filteredMembers.size})",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                    BalanceText(
-                                        balance = filteredTotalBalance,
-                                        fontSize = 15.sp,
-                                        showPlusSign = true,
-                                        modifier = Modifier.testTag("filtered_total_balance")
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    TodayStatusFilterPill(
-                                        label = "ሎሚ ዝኸፈሉ",
-                                        count = paidTodayCount,
-                                        selected = todayPaymentFilter == TodayPaymentFilter.PAID_TODAY,
-                                        accentColor = PositiveGreen,
-                                        containerColor = PositiveGreenContainer,
-                                        onClick = { onTodayPaymentFilterChange(TodayPaymentFilter.PAID_TODAY) },
-                                        testTag = "filter_chip_paid_today"
-                                    )
-                                    TodayStatusFilterPill(
-                                        label = "ሎሚ ዘይከፈሉ",
-                                        count = unpaidTodayCount,
-                                        selected = todayPaymentFilter == TodayPaymentFilter.UNPAID_TODAY,
-                                        accentColor = NegativeRed,
-                                        containerColor = NegativeRedContainer,
-                                        onClick = { onTodayPaymentFilterChange(TodayPaymentFilter.UNPAID_TODAY) },
-                                        testTag = "filter_chip_unpaid_today"
-                                    )
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "ድምር Balance (${filteredMembers.size} ኣባላት)፡",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "ድምር Balance (${filteredMembers.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                                 BalanceText(
                                     balance = filteredTotalBalance,
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     showPlusSign = true,
                                     modifier = Modifier.testTag("filtered_total_balance")
                                 )
                             }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TodayStatusFilterPill(
+                                    label = "ሎሚ ዝኸፈሉ",
+                                    count = paidTodayCount,
+                                    selected = todayPaymentFilter == TodayPaymentFilter.PAID_TODAY,
+                                    accentColor = PositiveGreen,
+                                    containerColor = PositiveGreenContainer,
+                                    onClick = { onTodayPaymentFilterChange(TodayPaymentFilter.PAID_TODAY) },
+                                    testTag = "filter_chip_paid_today"
+                                )
+                                TodayStatusFilterPill(
+                                    label = "ሎሚ ዘይከፈሉ",
+                                    count = unpaidTodayCount,
+                                    selected = todayPaymentFilter == TodayPaymentFilter.UNPAID_TODAY,
+                                    accentColor = NegativeRed,
+                                    containerColor = NegativeRedContainer,
+                                    onClick = { onTodayPaymentFilterChange(TodayPaymentFilter.UNPAID_TODAY) },
+                                    testTag = "filter_chip_unpaid_today"
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "ድምር Balance (${filteredMembers.size} ኣባላት)፡",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            BalanceText(
+                                balance = filteredTotalBalance,
+                                fontSize = 16.sp,
+                                showPlusSign = true,
+                                modifier = Modifier.testTag("filtered_total_balance")
+                            )
                         }
                     }
                 }
             }
 
             if (filteredMembers.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                item(key = "members_empty_state") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 40.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.PersonSearch,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text(
-                            text = when {
-                                isCollectorFiltered -> "ሎማዓንቲ በዚ ካሸር ዝተኸፈለ ክፍሊት የለን"
-                                todayPaymentFilter == TodayPaymentFilter.PAID_TODAY -> "ሎማዓንቲ ዝኸፈለ ኣባል የለን"
-                                todayPaymentFilter == TodayPaymentFilter.UNPAID_TODAY -> "ኩሎም ኣባላት ሎማዓንቲ ከፊሎም ኣለዉ"
-                                else -> "ዝተረኸበ ኣባል የለን"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "መድለዪ ወይ መምረፂ (Filter) ቀይርኩም ፈትኑ።",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = EqubIcons.PersonSearch,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = when {
+                                    todayPaymentFilter == TodayPaymentFilter.PAID_TODAY -> "ሎማዓንቲ ዝኸፈለ ኣባል የለን"
+                                    todayPaymentFilter == TodayPaymentFilter.UNPAID_TODAY -> "ኩሎም ኣባላት ሎማዓንቲ ከፊሎም ኣለዉ"
+                                    else -> "ዝተረኸበ ኣባል የለን"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "መድለዪ ወይ መምረፂ (Filter) ቀይርኩም ፈትኑ።",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = if (showHeader) 0.dp else 2.dp,
-                        bottom = if (showAddMemberFab) 88.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (showHeader) 10.dp else 8.dp)
-                ) {
-                    items(filteredMembers, key = { it.id }) { member ->
-                        MemberListCard(
-                            member = member,
-                            collectedTodayBySelectedCollector = todayCollectedByMemberForCollector[member.id],
-                            showTodayStatusDot = onTodayPaymentFilterChange != null,
-                            paidToday = member.hasPaidToday(nowMillis, paymentLogs),
-                            compact = !showHeader,
-                            onClick = { onMemberClick(member.id) }
-                        )
-                    }
+                items(filteredMembers, key = { it.id }) { member ->
+                    val isSelected = member.id in selectedMemberIds
+                    MemberListCard(
+                        member = member,
+                        showTodayStatusDot = onTodayPaymentFilterChange != null,
+                        paidToday = member.hasPaidToday(nowMillis, paymentLogs),
+                        compact = !showHeader,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = isSelected,
+                        onClick = {
+                            if (isSelectionMode) {
+                                toggleMemberSelection(member.id)
+                            } else {
+                                onMemberClick(member.id)
+                            }
+                        },
+                        onLongClick = if (onBatchPayMembers != null) {
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                toggleMemberSelection(member.id)
+                            }
+                        } else {
+                            null
+                        }
+                    )
                 }
             }
         }
 
-        if (showAddMemberFab) {
+        if (showAddMemberFab && !isSelectionMode) {
             FloatingActionButton(
                 onClick = onAddMemberClick,
                 containerColor = DarkGreenPrimary,
@@ -546,45 +441,39 @@ fun MembersScreen(
                 Icon(imageVector = Icons.Default.Add, contentDescription = "ሓድሽ ኣባል ወስኽ")
             }
         }
-    }
-}
 
-@Composable
-private fun XlsxQuickExportButton(
-    label: String,
-    isHighlighted: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(
-            width = if (isHighlighted) 1.5.dp else 1.dp,
-            color = accentColor.copy(alpha = if (isHighlighted) 0.9f else 0.45f)
-        ),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (isHighlighted) accentColor.copy(alpha = 0.10f) else Color.Transparent,
-            contentColor = accentColor
-        ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag(testTag)
-    ) {
-        Icon(
-            imageVector = Icons.Default.Download,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(modifier = Modifier.size(5.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 720.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            BatchMembersDailyActionBar(
+                selectedMembers = selectedMembers,
+                totalVisibleCount = filteredMembers.size,
+                onSelectAllVisible = {
+                    selectedMemberIds = selectedMemberIds + filteredMembers.map { it.id }
+                },
+                onClearSelection = { selectedMemberIds = emptySet() },
+                onPaySelectedClick = { showBatchPayDialog = true }
+            )
+        }
+    }
+
+    if (showBatchPayDialog && selectedMembers.isNotEmpty()) {
+        BatchMembersDailyPaymentDialog(
+            selectedMembers = selectedMembers,
+            paymentLogs = paymentLogs,
+            onDismiss = { showBatchPayDialog = false },
+            onConfirm = { payableIds ->
+                onBatchPayMembers?.invoke(payableIds) {
+                    showBatchPayDialog = false
+                    selectedMemberIds = emptySet()
+                }
+            }
         )
     }
 }
@@ -645,24 +534,50 @@ private fun TodayStatusFilterPill(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MemberListCard(
     member: EqubMember,
-    collectedTodayBySelectedCollector: Long? = null,
     showTodayStatusDot: Boolean = false,
     paidToday: Boolean = false,
     compact: Boolean = false,
-    onClick: () -> Unit
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
+    val clickModifier = if (onLongClick != null) {
+        Modifier
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    } else {
+        Modifier
+            .clip(cardShape)
+            .clickable(onClick = onClick)
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(clickModifier)
             .testTag("member_card_${member.memberId}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, CardOutline),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) {
+                SoftGreenContainer.copy(alpha = 0.78f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ),
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected) DarkGreenPrimary else CardOutline
+        ),
+        shape = cardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 3.dp else 1.dp)
     ) {
         Column(
             modifier = Modifier
@@ -681,12 +596,12 @@ private fun MemberListCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        color = SoftGreenContainer,
+                        color = if (isSelected) DarkGreenPrimary else SoftGreenContainer,
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
                             text = "#${member.serial}",
-                            color = DarkGreenPrimary,
+                            color = if (isSelected) Color.White else DarkGreenPrimary,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
@@ -718,7 +633,7 @@ private fun MemberListCard(
                             }
                         }
                         Text(
-                            text = "${member.memberId} • ${member.phone}",
+                            text = "${member.memberId} • ${member.phone} • ማዓልታዊ ${FormatUtils.formatNumber(member.dailyRate)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -726,24 +641,22 @@ private fun MemberListCard(
                         )
                     }
                 }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "መዝገብ ክፈት",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (collectedTodayBySelectedCollector != null && collectedTodayBySelectedCollector > 0L) {
-                Surface(
-                    color = SoftGreenContainer,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "ሎማዓንቲ በዚ ካሸር፡ ${FormatUtils.formatBirr(collectedTodayBySelectedCollector)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DarkGreenPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                when {
+                    isSelected -> Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "ተመሪፁ",
+                        tint = DarkGreenPrimary,
+                        modifier = Modifier.testTag("member_selected_icon_${member.memberId}")
+                    )
+                    isSelectionMode -> Icon(
+                        imageVector = EqubIcons.OutlinedRadioButtonUnchecked,
+                        contentDescription = "ንምምራፅ ጠውቑ",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> Icon(
+                        imageVector = EqubIcons.ChevronRight,
+                        contentDescription = "መዝገብ ክፈት",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.EqubIcons
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -26,9 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -131,7 +130,7 @@ object RaayGifImageLoader {
 fun AnimatedRaayGifImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    contentDescription: String = "ኣርማ ዕቁብ ምሕደራ"
+    contentDescription: String = "ኣርማ እምነት ዕቁብ"
 ) {
     val context = LocalContext.current
     val imageLoader = RaayGifImageLoader.get(context)
@@ -161,17 +160,18 @@ fun RaayLogoAvatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(DarkGreenDeep)
+            .background(Color.White)
             .border(width = 2.dp, color = GoldHighlight, shape = CircleShape)
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Image(
             painter = painterResource(id = R.drawable.raay_equb_logo),
-            contentDescription = "ኣርማ ዕቁብ ምሕደራ",
-            contentScale = ContentScale.Crop,
+            contentDescription = "ኣርማ እምነት ዕቁብ",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(size)
+                .padding(size * 0.08f)
                 .clip(CircleShape)
         )
     }
@@ -186,7 +186,7 @@ fun ConnectivityPill(
     val bgColor = if (isOnline) PositiveGreenContainer else Color(0xFFFFF3E0)
     val fgColor = if (isOnline) DarkGreenPrimary else Color(0xFFE65100)
     val label = if (isOnline) "ኦንላይን" else "ኦፍላይን"
-    val icon = if (isOnline) Icons.Default.CloudDone else Icons.Default.CloudOff
+    val icon = if (isOnline) EqubIcons.CloudDone else EqubIcons.CloudOff
 
     Surface(
         color = bgColor,
@@ -296,7 +296,8 @@ fun SectionHeader(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DeveloperInfoCard(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -320,139 +321,256 @@ fun DeveloperInfoCard(
             .testTag("developer_info_card"),
         colors = CardDefaults.cardColors(containerColor = SoftOliveSurface),
         border = BorderStroke(1.dp, GoldHighlight.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 8.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
             ) {
                 Surface(
                     color = GoldContainer,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Code,
+                        imageVector = EqubIcons.Code,
                         contentDescription = null,
                         tint = DarkGreenDeep,
                         modifier = Modifier
-                            .padding(6.dp)
-                            .size(18.dp)
+                            .padding(if (compact) 4.dp else 6.dp)
+                            .size(if (compact) 14.dp else 18.dp)
                     )
                 }
-                Column {
+                if (compact) {
                     Text(
-                        text = "ደቨሎፐር ናይዚ ኣፕሊከሽን (ኣበልፃጊ)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DarkGreenDeep,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "ሽም፡ ኣለም ሓዱሽ",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "ኣበልፃጊ፡ ኣለም ሓዱሽ",
+                        style = MaterialTheme.typography.labelLarge,
                         color = DarkGreenPrimary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, CardOutline),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { dialPhone("0985005583") }
-                        .testTag("dev_phone_primary")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Phone,
-                            contentDescription = "ስልኪ 1",
-                            tint = DarkGreenPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                } else {
+                    Column {
                         Text(
-                            text = "☎️ 0985 00 5583",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = "ደቨሎፐር ናይዚ ኣፕሊከሽን (ኣበልፃጊ)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DarkGreenDeep,
                             fontWeight = FontWeight.SemiBold
                         )
-                    }
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, CardOutline),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { dialPhone("0707665583") }
-                        .testTag("dev_phone_secondary")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Phone,
-                            contentDescription = "ስልኪ 2",
-                            tint = DarkGreenPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
                         Text(
-                            text = "☎️ 0707 66 5583",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Surface(
-                    color = SoftGreenContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, DarkGreenPrimary.copy(alpha = 0.3f)),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { openUri("https://t.me/AlemHadush") }
-                        .testTag("dev_telegram_link")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Telegram",
-                            tint = DarkGreenPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Telegram: t.me/AlemHadush",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "ሽም፡ ኣለም ሓዱሽ",
+                            style = MaterialTheme.typography.titleSmall,
                             color = DarkGreenPrimary,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                }
+            }
+
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CardOutline),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { dialPhone("0985005583") }
+                            .testTag("dev_phone_primary")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = "ስልኪ 1",
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.size(3.dp))
+                            Text(
+                                text = "0985005583",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CardOutline),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { dialPhone("0707665583") }
+                            .testTag("dev_phone_secondary")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = "ስልኪ 2",
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.size(3.dp))
+                            Text(
+                                text = "0707665583",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = SoftGreenContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DarkGreenPrimary.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { openUri("https://t.me/AlemHadush") }
+                            .testTag("dev_telegram_link")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Telegram",
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.size(3.dp))
+                            Text(
+                                text = "Telegram",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkGreenPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CardOutline),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { dialPhone("0985005583") }
+                            .testTag("dev_phone_primary")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = "ስልኪ 1",
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "☎️ 0985 00 5583",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CardOutline),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { dialPhone("0707665583") }
+                            .testTag("dev_phone_secondary")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = "ስልኪ 2",
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "☎️ 0707 66 5583",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = SoftGreenContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, DarkGreenPrimary.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { openUri("https://t.me/AlemHadush") }
+                            .testTag("dev_telegram_link")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Telegram",
+                                tint = DarkGreenPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Telegram: t.me/AlemHadush",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = DarkGreenPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

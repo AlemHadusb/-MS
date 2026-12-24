@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,21 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.PointOfSale
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -33,7 +27,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.EqubCashier
 import com.example.data.model.EqubMember
 import com.example.data.model.EqubSummary
-import com.example.data.model.MemberFilter
 import com.example.data.model.PaymentLog
 import com.example.security.FormatUtils
 import com.example.ui.components.BalanceText
@@ -59,8 +51,6 @@ import com.example.ui.components.balanceContainerColor
 import com.example.ui.theme.CardOutline
 import com.example.ui.theme.DarkGreenDeep
 import com.example.ui.theme.DarkGreenPrimary
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.NegativeRed
 import com.example.ui.theme.NegativeRedContainer
 import com.example.ui.theme.PositiveGreen
@@ -77,12 +67,10 @@ fun ReportScreen(
     paymentLogs: List<PaymentLog> = emptyList(),
     selectedCollectorFilter: String = EqubViewModel.COLLECTOR_FILTER_ALL,
     onCollectorFilterChange: (String) -> Unit = {},
-    onExportXlsxClick: (MemberFilter) -> Unit,
-    onExportCsvClick: () -> Unit,
     onMemberClick: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val nowMillis = remember { System.currentTimeMillis() }
+    val nowMillis = remember(paymentLogs) { System.currentTimeMillis() }
     val collectorSummaries = remember(cashiers, paymentLogs, nowMillis) {
         EqubViewModel.computeTodayCollectorSummaries(cashiers, paymentLogs, nowMillis)
     }
@@ -259,7 +247,7 @@ fun ReportScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PointOfSale,
+                                imageVector = EqubIcons.PointOfSale,
                                 contentDescription = null,
                                 tint = DarkGreenPrimary
                             )
@@ -458,131 +446,6 @@ fun ReportScreen(
                 }
             }
 
-            // Export .xlsx for All, Negative, Positive, Zero + CSV backup
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, CardOutline),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.TableChart,
-                                contentDescription = null,
-                                tint = DarkGreenPrimary
-                            )
-                            Column {
-                                Text(
-                                    text = "ናብ Excel (.xlsx) ኣውፅእ",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "ኩሎም፣ ኣሉታ፣ ኣወንታ ወይ ዜሮ ዘለዎም ኣባላት ብ.xlsx ፋይል ኣውፅኡ",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { onExportXlsxClick(MemberFilter.ALL) },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("report_export_xlsx_all")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("ኩሎም .xlsx (${summary.totalMembers})", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-
-                            OutlinedButton(
-                                onClick = { onExportXlsxClick(MemberFilter.NEGATIVE) },
-                                border = BorderStroke(1.dp, NegativeRed.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = NegativeRed),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("report_export_xlsx_negative")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("ኣሉታ .xlsx (${summary.negativeCount})", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { onExportXlsxClick(MemberFilter.POSITIVE) },
-                                border = BorderStroke(1.dp, PositiveGreen.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PositiveGreen),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("report_export_xlsx_positive")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("ኣወንታ .xlsx (${summary.positiveCount})", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-
-                            OutlinedButton(
-                                onClick = { onExportXlsxClick(MemberFilter.ZERO) },
-                                border = BorderStroke(1.dp, GoldHighlight.copy(alpha = 0.8f)),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = GoldContainer.copy(alpha = 0.35f),
-                                    contentColor = DarkGreenDeep
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("report_export_xlsx_zero")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("ዜሮ .xlsx (${summary.zeroCount})", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = onExportCsvClick,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("export_csv_button")
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text("ናብ CSV ኣውፅእ", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
             item {
                 Text(
                     text = "ዝርዝር ፀብፃብ ኣባላት",
@@ -633,12 +496,12 @@ fun ReportScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "ዝወሰዶ: ${FormatUtils.formatNumber(member.taken)}",
+                                text = "ዝወሰዶ: ${FormatUtils.formatNumber(member.effectiveTaken)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "ግልጋሎት: ${FormatUtils.formatNumber(member.serviceFee)}",
+                                text = "ግልጋሎት: ${FormatUtils.formatNumber(member.effectiveServiceFee)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

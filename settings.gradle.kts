@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "EqubMihdera"
+rootProject.name = "EmnetEqub"
 
 include(":app")

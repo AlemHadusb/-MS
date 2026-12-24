@@ -89,7 +89,7 @@ object XlsxExportHelper {
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
           <sheets>
-            <sheet name="ዕቁብ ምሕደራ" sheetId="1" r:id="rId1"/>
+            <sheet name="እምነት ዕቁብ" sheetId="1" r:id="rId1"/>
           </sheets>
         </workbook>
     """.trimIndent()
@@ -158,7 +158,7 @@ object XlsxExportHelper {
         sb.append("<sheetData>")
 
         // Row 1: Title Banner
-        val title = "ዕቁብ ምሕደራ — ${filterLabelTigrinya(filter)} (${members.size} ኣባላት • 1 ዓመት / ${EqubMember.CYCLE_DAYS} መዓልቲ) • ${FormatUtils.formatEthiopianDate(exportedAtMillis)}"
+        val title = "እምነት ዕቁብ — ${filterLabelTigrinya(filter)} (${members.size} ኣባላት • 1 ዓመት / ${EqubMember.CYCLE_DAYS} መዓልቲ) • ${FormatUtils.formatEthiopianDate(exportedAtMillis)}"
         sb.append("<row r=\"1\">")
         appendStringCell(sb, colIndex = 0, rowIndex = 1, value = title, style = 2)
         sb.append("</row>")
@@ -196,7 +196,7 @@ object XlsxExportHelper {
             appendNumberCell(sb, 4, rowNum, m.dailyRate, style = 3)
             appendNumberCell(sb, 5, rowNum, m.collected, style = 3)
             appendNumberCell(sb, 6, rowNum, m.taken, style = 3)
-            appendNumberCell(sb, 7, rowNum, m.serviceFee, style = 3)
+            appendNumberCell(sb, 7, rowNum, m.effectiveServiceFee, style = 3)
             appendNumberCell(sb, 8, rowNum, m.balance, style = 3)
             appendNumberCell(sb, 9, rowNum, m.paidDaysCount.toLong(), style = 0)
             for (day in 1..EqubMember.CYCLE_DAYS) {
@@ -215,7 +215,7 @@ object XlsxExportHelper {
         appendNumberCell(sb, 4, totalsRow, members.sumOf { it.dailyRate }, style = 4)
         appendNumberCell(sb, 5, totalsRow, members.sumOf { it.collected }, style = 4)
         appendNumberCell(sb, 6, totalsRow, members.sumOf { it.taken }, style = 4)
-        appendNumberCell(sb, 7, totalsRow, members.sumOf { it.serviceFee }, style = 4)
+        appendNumberCell(sb, 7, totalsRow, members.sumOf { it.effectiveServiceFee }, style = 4)
         appendNumberCell(sb, 8, totalsRow, members.sumOf { it.balance }, style = 4)
         appendNumberCell(sb, 9, totalsRow, members.sumOf { it.paidDaysCount.toLong() }, style = 2)
         sb.append("</row>")

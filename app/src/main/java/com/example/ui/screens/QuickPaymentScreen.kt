@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.EqubIcons
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -23,9 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -70,6 +70,10 @@ import com.example.ui.theme.GoldContainer
 import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.NegativeRed
 import com.example.ui.theme.NegativeRedContainer
+import com.example.ui.theme.NeutralBalanceDark
+import com.example.ui.theme.PositiveGreen
+import com.example.ui.theme.ServiceFeeBlue
+import com.example.ui.theme.ServiceFeeBlueContainer
 import com.example.ui.theme.SoftGreenContainer
 
 @Composable
@@ -225,7 +229,7 @@ fun QuickPaymentScreen(
                         }
                     }
                     Icon(
-                        imageVector = Icons.Default.ExpandMore,
+                        imageVector = EqubIcons.ExpandMore,
                         contentDescription = "ኣባል ቀይር",
                         tint = DarkGreenPrimary
                     )
@@ -273,7 +277,7 @@ fun QuickPaymentScreen(
                                 .testTag("open_day_grid_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CalendarMonth,
+                                imageVector = EqubIcons.CalendarMonth,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -381,19 +385,48 @@ fun QuickPaymentScreen(
                             .testTag("quick_payment_amount_input")
                     )
 
-                    // Live Preview of New Balance
+                    // Live Preview using the automatic 30-day service fee rule
+                    val dayPreview = remember(selectedMember, selectedDay, enteredAmount) {
+                        selectedMember.computeDaySnapshot(selectedDay, overrideDayAmount = enteredAmount)
+                    }
+                    val previewSummary = dayPreview.summary
                     val simulatedCollected = (selectedMember.collected - existingForDay) + enteredAmount
-                    val simulatedBalance = (simulatedCollected - selectedMember.taken) - selectedMember.serviceFee
+                    val simulatedSummary = remember(selectedMember, simulatedCollected) {
+                        EqubMember.computeSummaryForCollected(
+                            dailyPayment = selectedMember.dailyRate,
+                            totalCollected = simulatedCollected,
+                            amountTaken = selectedMember.taken
+                        )
+                    }
+                    val previewDaysColor = when {
+                        simulatedSummary.displayDays > 0.004 -> PositiveGreen
+                        simulatedSummary.displayDays < -0.004 -> NegativeRed
+                        else -> NeutralBalanceDark
+                    }
 
                     Surface(
-                        color = balanceContainerColor(simulatedBalance),
+                        color = balanceContainerColor(simulatedSummary.displayBalance),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            if (dayPreview.isServiceFeeDay) {
+                                Surface(
+                                    color = ServiceFeeBlueContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "ግልጋሎት ክፍሊት",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ServiceFeeBlue,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -409,8 +442,44 @@ fun QuickPaymentScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                Text(
+                                    text = "ግልጋሎት ክፍሊት (${simulatedSummary.serviceFeeCycles} መዓልቲ)፡",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ServiceFeeBlue,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = FormatUtils.formatBirr(simulatedSummary.serviceFee),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ServiceFeeBlue
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text("ሓድሽ Balance ብር፡", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                BalanceText(balance = simulatedBalance, fontSize = 16.sp, showPlusSign = true)
+                                BalanceText(balance = simulatedSummary.displayBalance, fontSize = 16.sp, showPlusSign = true)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("ሓድሽ መዓልቲ፡", style = MaterialTheme.typography.bodySmall, color = previewDaysColor)
+                                Text(
+                                    text = FormatUtils.formatDays(simulatedSummary.displayDays, showPlusSign = true),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = previewDaysColor
+                                )
+                            }
+                            if (simulatedSummary.serviceFeeCycles > 0 && previewSummary.serviceFeeCycles > 0) {
+                                Text(
+                                    text = "በቢ 30 መዓልቲ 1 መዓልቲ ብኣውቶማቲክ ይውሰድ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

@@ -4,7 +4,6 @@ import com.example.data.model.EqubMember
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,13 +26,14 @@ data class RemoteMemberDto(
     val serviceFee: Long = 0L,
     val balance: Long = 0L,
     val cycleStartMillis: Long = 0L,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = 0L
 ) {
     fun toEntity(
         existingId: Long = 0L,
         existingDays: Map<Int, Long> = emptyMap(),
         existingDayTimestamps: Map<Int, Long> = emptyMap(),
-        existingCycleStartMillis: Long = 0L
+        existingCycleStartMillis: Long = 0L,
+        fallbackUpdatedAt: Long = 0L
     ): EqubMember {
         val parsedDays = days.mapNotNull { (key, value) ->
             val day = key.toIntOrNull()
@@ -65,7 +65,7 @@ data class RemoteMemberDto(
             taken = taken.coerceAtLeast(0L),
             serviceFee = serviceFee.coerceAtLeast(0L),
             cycleStartMillis = if (cycleStartMillis > 0L) cycleStartMillis else existingCycleStartMillis,
-            updatedAt = if (updatedAt > 0L) updatedAt else System.currentTimeMillis()
+            updatedAt = if (updatedAt > 0L) updatedAt else fallbackUpdatedAt
         )
     }
 
@@ -87,7 +87,7 @@ data class RemoteMemberDto(
                 dayTimestamps = tsMap,
                 collected = member.collected,
                 taken = member.taken,
-                serviceFee = member.serviceFee,
+                serviceFee = member.effectiveServiceFee,
                 balance = member.balance,
                 cycleStartMillis = member.cycleStartMillis,
                 updatedAt = member.updatedAt
@@ -125,9 +125,7 @@ class GoogleSheetSyncService {
         .followSslRedirects(true)
         .build()
 
-    private val moshi: Moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
+    private val moshi: Moshi = Moshi.Builder().build()
 
     private val payloadAdapter = moshi.adapter(SyncPayload::class.java)
     private val envelopeAdapter = moshi.adapter(SyncEnvelope::class.java)
