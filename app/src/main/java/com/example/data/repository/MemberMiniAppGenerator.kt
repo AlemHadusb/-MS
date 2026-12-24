@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.core.graphics.scale
 import com.example.R
 import java.io.ByteArrayOutputStream
 
@@ -34,7 +35,7 @@ object MemberMiniAppGenerator {
         return try {
             val raw = BitmapFactory.decodeResource(context.resources, R.drawable.raay_equb_logo)
                 ?: return ""
-            val scaled = Bitmap.createScaledBitmap(raw, 192, 192, true)
+            val scaled = raw.scale(192, 192)
             val baos = ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.PNG, 90, baos)
             val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
@@ -330,9 +331,7 @@ object MemberMiniAppGenerator {
     }
     function updateEthiopianClock() {
       const text = formatEthiopianNow();
-      const el1 = document.getElementById("ethDateLogin");
       const el2 = document.getElementById("ethDateProfile");
-      if (el1) el1.textContent = text;
       if (el2) el2.textContent = text;
     }
     updateEthiopianClock();

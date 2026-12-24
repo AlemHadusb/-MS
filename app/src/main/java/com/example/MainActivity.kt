@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,7 +125,7 @@ fun RaayEqubApp(
 
     var showIntroSplash by rememberSaveable { mutableStateOf(true) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
-    var suggestedSerial by remember { mutableStateOf(1) }
+    var suggestedSerial by remember { mutableIntStateOf(1) }
     var suggestedMemberId by remember { mutableStateOf("001") }
 
     val openAddMemberDialog = {

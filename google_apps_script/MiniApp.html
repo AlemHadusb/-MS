@@ -279,9 +279,7 @@
     }
     function updateEthiopianClock() {
       const text = formatEthiopianNow();
-      const el1 = document.getElementById("ethDateLogin");
       const el2 = document.getElementById("ethDateProfile");
-      if (el1) el1.textContent = text;
       if (el2) el2.textContent = text;
     }
     updateEthiopianClock();

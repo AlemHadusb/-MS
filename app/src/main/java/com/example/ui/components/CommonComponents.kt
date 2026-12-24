@@ -5,7 +5,7 @@ import com.example.ui.theme.EqubIcons
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -303,14 +303,14 @@ fun DeveloperInfoCard(
 
     fun openUri(uriString: String) {
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uriString)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, uriString.toUri()))
         } catch (_: ActivityNotFoundException) {
         }
     }
 
     fun dialPhone(phoneNumber: String) {
         try {
-            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber")))
+            context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$phoneNumber".toUri()))
         } catch (_: ActivityNotFoundException) {
         }
     }
