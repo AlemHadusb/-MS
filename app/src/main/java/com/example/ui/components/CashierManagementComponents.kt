@@ -331,9 +331,9 @@ fun AddCashierDialog(
                         .testTag("cashier_pin_input")
                 )
 
-                if (errorMsg != null) {
+                errorMsg?.let { msg ->
                     Text(
-                        text = errorMsg!!,
+                        text = msg,
                         color = NegativeRed,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold
@@ -390,8 +390,8 @@ fun ResetCashierPinDialog(
                         .fillMaxWidth()
                         .testTag("reset_cashier_pin_input")
                 )
-                if (errorMsg != null) {
-                    Text(errorMsg!!, color = NegativeRed, style = MaterialTheme.typography.bodySmall)
+                errorMsg?.let { msg ->
+                    Text(msg, color = NegativeRed, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },

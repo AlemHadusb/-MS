@@ -281,9 +281,9 @@ fun RestoreBackupDialog(
                         maxLines = 6,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (pasteError != null) {
+                    pasteError?.let { msg ->
                         Text(
-                            text = pasteError!!,
+                            text = msg,
                             color = NegativeRed,
                             style = MaterialTheme.typography.bodySmall
                         )

@@ -668,8 +668,8 @@ private fun ChangePinDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (localError != null) {
-                    Text(localError!!, color = NegativeRed, style = MaterialTheme.typography.bodySmall)
+                localError?.let { msg ->
+                    Text(msg, color = NegativeRed, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },

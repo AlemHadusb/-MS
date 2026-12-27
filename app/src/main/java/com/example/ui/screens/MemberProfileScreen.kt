@@ -790,24 +790,25 @@ fun MemberProfileScreen(
         }
     }
 
-    if (!isReadOnly && selectedDayForEdit != null) {
-        val day = selectedDayForEdit!!
-        DayPaymentDialog(
-            member = member,
-            day = day,
-            isCashierMode = isCashierMode,
-            onDismiss = { selectedDayForEdit = null },
-            onSave = { amount ->
-                onUpdateDayPayment(day, amount)
-                selectedDayForEdit = null
-            }
-        )
+    if (!isReadOnly) {
+        selectedDayForEdit?.let { day ->
+            DayPaymentDialog(
+                member = member,
+                day = day,
+                isCashierMode = isCashierMode,
+                onDismiss = { selectedDayForEdit = null },
+                onSave = { amount ->
+                    onUpdateDayPayment(day, amount)
+                    selectedDayForEdit = null
+                }
+            )
+        }
     }
 
-    if (selectedDayForDetail != null) {
+    selectedDayForDetail?.let { day ->
         DayDetailReadOnlyDialog(
             member = member,
-            day = selectedDayForDetail!!,
+            day = day,
             onDismiss = { selectedDayForDetail = null }
         )
     }

@@ -298,10 +298,12 @@
     updateOnlinePills();
 
     function normalizePhone(p) {
-      const d = String(p || "").trim().replace(/[\s-]/g, "");
+      const d = String(p || "").trim().replace(/[\s().\-\u00A0]/g, "");
       if (d.startsWith("+251")) return "0" + d.slice(4);
       if (d.startsWith("251") && d.length >= 12) return "0" + d.slice(3);
       if (d.startsWith("+291")) return "0" + d.slice(4);
+      if (d.startsWith("291") && d.length >= 10) return "0" + d.slice(3);
+      if (/^[79]\d{8}$/.test(d)) return "0" + d;
       return d;
     }
 

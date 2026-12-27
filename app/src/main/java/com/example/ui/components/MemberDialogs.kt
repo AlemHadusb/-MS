@@ -237,9 +237,9 @@ fun MemberFormDialog(
                     }
                 }
 
-                if (errorMsg != null) {
+                errorMsg?.let { msg ->
                     Text(
-                        text = errorMsg!!,
+                        text = msg,
                         color = NegativeRed,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold

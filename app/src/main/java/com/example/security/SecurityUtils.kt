@@ -42,11 +42,13 @@ object SecurityUtils {
     }
 
     fun normalizePhone(phone: String): String {
-        val digits = phone.trim().replace(" ", "").replace("-", "")
+        val digits = phone.trim().replace(Regex("[\\s().\\-\\u00A0]"), "")
         return when {
             digits.startsWith("+251") -> "0" + digits.removePrefix("+251")
             digits.startsWith("251") && digits.length >= 12 -> "0" + digits.removePrefix("251")
             digits.startsWith("+291") -> "0" + digits.removePrefix("+291")
+            digits.startsWith("291") && digits.length >= 10 -> "0" + digits.removePrefix("291")
+            digits.length == 9 && (digits.startsWith("9") || digits.startsWith("7")) && digits.all { it.isDigit() } -> "0$digits"
             else -> digits
         }
     }
@@ -87,29 +89,36 @@ data class EthiopianDate(
 
 object FormatUtils {
     private const val JD_EPOCH_OFFSET_AMETE_MIHRET = 1723856
-    private val numberFormat = NumberFormat.getNumberInstance(Locale.US)
+    private val numberFormat: ThreadLocal<NumberFormat> = ThreadLocal.withInitial {
+        NumberFormat.getNumberInstance(Locale.US)
+    }
+
+    private fun nf(): NumberFormat = numberFormat.get() ?: NumberFormat.getNumberInstance(Locale.US)
 
     fun formatBirr(amount: Long, showPlusSign: Boolean = false): String {
+        val formatter = nf()
         return when {
-            amount < 0L -> "-${numberFormat.format(kotlin.math.abs(amount))} ብር"
-            amount > 0L && showPlusSign -> "+${numberFormat.format(amount)} ብር"
-            else -> "${numberFormat.format(amount)} ብር"
+            amount < 0L -> "-${formatter.format(kotlin.math.abs(amount))} ብር"
+            amount > 0L && showPlusSign -> "+${formatter.format(amount)} ብር"
+            else -> "${formatter.format(amount)} ብር"
         }
     }
 
     fun formatNumber(amount: Long): String {
+        val formatter = nf()
         return if (amount < 0L) {
-            "-${numberFormat.format(kotlin.math.abs(amount))}"
+            "-${formatter.format(kotlin.math.abs(amount))}"
         } else {
-            numberFormat.format(amount)
+            formatter.format(amount)
         }
     }
 
     fun formatSignedNumber(amount: Long, showPlusSign: Boolean = false): String {
+        val formatter = nf()
         return when {
-            amount < 0L -> "-${numberFormat.format(kotlin.math.abs(amount))}"
-            amount > 0L && showPlusSign -> "+${numberFormat.format(amount)}"
-            else -> numberFormat.format(amount)
+            amount < 0L -> "-${formatter.format(kotlin.math.abs(amount))}"
+            amount > 0L && showPlusSign -> "+${formatter.format(amount)}"
+            else -> formatter.format(amount)
         }
     }
 
@@ -125,7 +134,7 @@ object FormatUtils {
         val absVal = kotlin.math.abs(days)
         val rounded = kotlin.math.round(absVal)
         val formattedAbs = if (kotlin.math.abs(absVal - rounded) < 0.005) {
-            numberFormat.format(rounded.toLong())
+            nf().format(rounded.toLong())
         } else {
             val raw = String.format(Locale.US, "%.2f", absVal)
             raw.trimEnd('0').trimEnd('.')

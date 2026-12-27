@@ -161,6 +161,21 @@ class GoogleSheetSyncService {
                 if (!response.isSuccessful) {
                     return@withContext SyncResult.Error("ናይ መርበብ ጌጋ (${response.code})፡ ምስ Google Sheet ምልኣኽ ኣይተኻእለን።")
                 }
+                val postBody = response.body?.string()?.trim().orEmpty()
+                if (postBody.startsWith("{")) {
+                    val envelope = try {
+                        envelopeAdapter.fromJson(postBody)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (envelope?.status.equals("error", ignoreCase = true)) {
+                        val msg = envelope?.message?.takeIf { it.isNotBlank() }
+                            ?: "ምስ Google Sheet ምልኣኽ ኣይተኻእለን።"
+                        return@withContext SyncResult.Error(msg)
+                    }
+                } else if (postBody.startsWith("<")) {
+                    return@withContext SyncResult.Error("ካብ Google Sheet ቅኑዕ መልሲ ኣይተረኽበን።")
+                }
             }
 
             // Step 2: GET latest members from Google Apps Script Web App

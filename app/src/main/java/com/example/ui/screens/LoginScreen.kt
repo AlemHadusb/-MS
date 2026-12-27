@@ -557,9 +557,9 @@ fun LoginScreen(
                             )
                         }
 
-                        if (!biometricMessage.isNullOrBlank()) {
+                        biometricMessage?.takeIf { it.isNotBlank() }?.let { message ->
                             Text(
-                                text = biometricMessage!!,
+                                text = message,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NegativeRed,
                                 textAlign = TextAlign.Center

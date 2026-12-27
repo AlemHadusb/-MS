@@ -141,6 +141,18 @@ class EqubMathAndSecurityTest {
     }
 
     @Test
+    fun normalizePhoneHandlesInternationalPunctuationAndMissingLeadingZero() {
+        assertEquals("0985005583", SecurityUtils.normalizePhone("0985005583"))
+        assertEquals("0985005583", SecurityUtils.normalizePhone("+251 985-005-583"))
+        assertEquals("0985005583", SecurityUtils.normalizePhone("251985005583"))
+        assertEquals("0985005583", SecurityUtils.normalizePhone("(098) 500.5583"))
+        assertEquals("0985005583", SecurityUtils.normalizePhone("985005583"))
+        assertEquals("0707665583", SecurityUtils.normalizePhone("707665583"))
+        assertEquals("07123456", SecurityUtils.normalizePhone("+291 712-3456"))
+        assertEquals("07123456", SecurityUtils.normalizePhone("2917123456"))
+    }
+
+    @Test
     fun csvAndJsonBackupRoundTrip() {
         val sample = EqubMember.seedSampleMember()
         val csv = CsvJsonBackupHelper.exportCsv(listOf(sample))

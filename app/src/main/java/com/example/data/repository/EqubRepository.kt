@@ -812,20 +812,35 @@ class EqubRepository(
             parsed.deviceId != settings.deviceId
 
         val now = System.currentTimeMillis()
-        val entities = parsed.members
-            .filter { it.memberId.isNotBlank() && it.name.isNotBlank() }
-            .mapIndexed { idx, dto ->
-                val safeSerial = if (dto.serial > 0) dto.serial else idx + 1
-                dto.copy(serial = safeSerial).toEntity(
-                    existingId = 0L,
-                    fallbackUpdatedAt = now
-                ).copy(updatedAt = now)
+        val seenIds = mutableSetOf<String>()
+        val usedSerials = mutableSetOf<Int>()
+        var nextFreeSerial = 1
+        val entities = mutableListOf<EqubMember>()
+
+        parsed.members.forEach { dto ->
+            val cleanId = dto.memberId.trim()
+            val idKey = cleanId.uppercase()
+            if (cleanId.isNotBlank() && dto.name.isNotBlank() && seenIds.add(idKey)) {
+                var assignedSerial = dto.serial
+                if (assignedSerial <= 0 || assignedSerial in usedSerials) {
+                    while (nextFreeSerial in usedSerials) {
+                        nextFreeSerial++
+                    }
+                    assignedSerial = nextFreeSerial
+                }
+                usedSerials.add(assignedSerial)
+                entities.add(
+                    dto.copy(serial = assignedSerial, memberId = cleanId).toEntity(
+                        existingId = 0L,
+                        fallbackUpdatedAt = now
+                    ).copy(updatedAt = now)
+                )
             }
+        }
         if (entities.isEmpty()) {
             return Result.failure(IllegalArgumentException("ኣብቲ ፋይል ዝተመዝገቡ ኣባላት የለዉን።"))
         }
-        memberDao.deleteAll()
-        memberDao.insertAll(entities)
+        memberDao.replaceAllMembers(entities)
         preferences.clearPendingDeletedMemberIds()
         preferences.setPendingAdminEditedMemberIds(entities.map { it.memberId }.toSet())
         preferences.markSeededDefault()
@@ -868,8 +883,7 @@ class EqubRepository(
             return Result.failure(IllegalArgumentException("ኣብቲ Excel ፋይል ዝተመዝገቡ ኣባላት የለዉን።"))
         }
 
-        memberDao.deleteAll()
-        memberDao.insertAll(normalizedEntities)
+        memberDao.replaceAllMembers(normalizedEntities)
         preferences.clearPendingDeletedMemberIds()
         preferences.setPendingAdminEditedMemberIds(normalizedEntities.map { it.memberId }.toSet())
         preferences.markSeededDefault()
