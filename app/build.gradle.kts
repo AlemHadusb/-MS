@@ -171,6 +171,6 @@ abstract class ExportNamedApkTask : DefaultTask() {
 tasks.register<ExportNamedApkTask>("copyNamedApk") {
   dependsOn("assembleCompact")
   sourceApk.set(layout.buildDirectory.file("outputs/apk/compact/app-compact.apk"))
-  targetApk.set(layout.projectDirectory.file("ዕቁብ MS.apk"))
+  targetApk.set(rootProject.layout.projectDirectory.file("EmnetEqub.apk"))
 }
 
