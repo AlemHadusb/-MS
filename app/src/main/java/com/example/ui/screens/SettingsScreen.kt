@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import com.example.ui.theme.EqubIcons
 
-import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,15 +39,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
-import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -205,10 +198,8 @@ fun SettingsScreen(
                 )
             }
 
-            // Member Mini App APK Download & Share Card
+            // Member Mini App HTML Download Card
             item {
-                val clipboard = LocalClipboard.current
-                val copyScope = rememberCoroutineScope()
                 val effectiveUrl = uiState.settings.webAppUrl.trim()
                 val hasValidUrl = effectiveUrl.startsWith("https://") || effectiveUrl.startsWith("http://")
 
@@ -234,13 +225,13 @@ fun SettingsScreen(
                                 tint = DarkGreenPrimary
                             )
                             Text(
-                                text = "ናይ ተሳታፊ ሚኒ ኣፕ (.apk)",
+                                text = "ናይ ተሳታፊ ሚኒ ኣፕ (.html)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
-                            text = "ተሳተፍቲ ኣብ ስልኮም Install ገይሮም ናይ ባዕሎም መዝገብ ጥራይ (Read-Only) ዝርእይሉ APK ፋይል ኣውርዱ ወይ ስደዱ።",
+                            text = "ተሳተፍቲ ናይ ባዕሎም መዝገብ ጥራይ (Read-Only) ዝርእይሉ HTML ፋይል ኣውርዱ።",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -253,85 +244,23 @@ fun SettingsScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Button(
+                            onClick = {
+                                if (hasValidUrl && effectiveUrl != uiState.settings.webAppUrl) {
+                                    onSaveWebAppUrl(effectiveUrl)
+                                }
+                                onDownloadMemberMiniHtml(effectiveUrl)
+                            },
+                            enabled = hasValidUrl,
+                            colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("download_member_mini_html_button")
                         ) {
-                            Button(
-                                onClick = {
-                                    if (hasValidUrl && effectiveUrl != uiState.settings.webAppUrl) {
-                                        onSaveWebAppUrl(effectiveUrl)
-                                    }
-                                    onDownloadMemberMiniApp(effectiveUrl)
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkGreenPrimary),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("download_member_mini_app_button")
-                            ) {
-                                Icon(EqubIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("APK ኣውርድ")
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    if (hasValidUrl && effectiveUrl != uiState.settings.webAppUrl) {
-                                        onSaveWebAppUrl(effectiveUrl)
-                                    }
-                                    onShareMemberMiniApp(effectiveUrl)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("share_member_mini_app_button")
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("APK ስደድ")
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    if (hasValidUrl) {
-                                        copyScope.launch {
-                                            clipboard.setClipEntry(
-                                                ClipEntry(ClipData.newPlainText("equb_link", effectiveUrl))
-                                            )
-                                        }
-                                        onShowMessage("ቋሚ ናይ ተሳታፊ ሊንክ ተቐዲሑ ኣሎ።")
-                                    } else {
-                                        onShowMessage("መጀመርያ ሊንክ ኣየተኣሳሰረን።")
-                                    }
-                                },
-                                modifier = Modifier.testTag("copy_member_sync_url_button")
-                            ) {
-                                Icon(EqubIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("ሊንክ ቅዳሕ")
-                            }
-
-                            TextButton(
-                                onClick = {
-                                    if (hasValidUrl && effectiveUrl != uiState.settings.webAppUrl) {
-                                        onSaveWebAppUrl(effectiveUrl)
-                                    }
-                                    onDownloadMemberMiniHtml(effectiveUrl)
-                                },
-                                enabled = hasValidUrl,
-                                modifier = Modifier.testTag("download_member_mini_html_button")
-                            ) {
-                                Icon(EqubIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("HTML ኣውርድ")
-                            }
+                            Icon(EqubIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("HTML ኣውርድ")
                         }
                     }
                 }
