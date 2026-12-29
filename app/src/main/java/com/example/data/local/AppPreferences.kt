@@ -33,7 +33,7 @@ data class SecuritySettingsState(
 class AppPreferences(private val context: Context) {
     companion object {
         const val DEFAULT_WEB_APP_URL =
-            "https://script.google.com/macros/s/AKfycbwgVohfh4NBkZ_jknYI7x33GkSsn4Yt-aOAisHAF9aJIZN2C9DyBu679CnBV-BgkAG40Q/exec"
+            "https://script.google.com/macros/s/AKfycbzBUkQJ8PxB94ETErAdskb-XodRA9taqdhNLP0cOobDMNfB-8D4UMikSM-QF5K7-dC6ag/exec"
     }
 
     private object Keys {
