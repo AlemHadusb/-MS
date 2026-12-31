@@ -102,17 +102,21 @@ function ensureLayout_(sheet, maxDataRow) {
     titleCell.setValue("ዕቁብ ምሕደራ — ኩሎም ኣባላት (1 ዓመት / 365 መዓልቲ)");
   }
 
-  sheet.getRange(2, 4, 1, SUMMARY_LABELS.length).setValues([SUMMARY_LABELS]);
+  if (!sheet.getRange(2, 4).getValue()) {
+    sheet.getRange(2, 4, 1, SUMMARY_LABELS.length).setValues([SUMMARY_LABELS]);
+  }
 
-  sheet.getRange(3, 4, 1, 7).setFormulas([[
-    "=COUNTA(B" + DATA_START_ROW + ":B" + lastFormulaRow + ")",
-    "=SUM(E" + DATA_START_ROW + ":E" + lastFormulaRow + ")",
-    "=SUM(F" + DATA_START_ROW + ":F" + lastFormulaRow + ")",
-    "=SUM(G" + DATA_START_ROW + ":G" + lastFormulaRow + ")",
-    "=SUM(H" + DATA_START_ROW + ":H" + lastFormulaRow + ")",
-    "=SUM(I" + DATA_START_ROW + ":I" + lastFormulaRow + ")",
-    "=SUM(J" + DATA_START_ROW + ":J" + lastFormulaRow + ")"
-  ]]);
+  if (!sheet.getRange(3, 4).getFormula() || lastFormulaRow > 1001) {
+    sheet.getRange(3, 4, 1, 7).setFormulas([[
+      "=COUNTA(B" + DATA_START_ROW + ":B" + lastFormulaRow + ")",
+      "=SUM(E" + DATA_START_ROW + ":E" + lastFormulaRow + ")",
+      "=SUM(F" + DATA_START_ROW + ":F" + lastFormulaRow + ")",
+      "=SUM(G" + DATA_START_ROW + ":G" + lastFormulaRow + ")",
+      "=SUM(H" + DATA_START_ROW + ":H" + lastFormulaRow + ")",
+      "=SUM(I" + DATA_START_ROW + ":I" + lastFormulaRow + ")",
+      "=SUM(J" + DATA_START_ROW + ":J" + lastFormulaRow + ")"
+    ]]);
+  }
 
   if (!sheet.getRange(HEADER_ROW, 1).getValue() || !sheet.getRange(HEADER_ROW, TOTAL_COL_COUNT).getValue()) {
     sheet.getRange(HEADER_ROW, 1, 1, TOTAL_COL_COUNT).setValues([buildHeaders_()]);

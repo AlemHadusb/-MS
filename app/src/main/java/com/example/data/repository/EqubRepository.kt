@@ -623,7 +623,12 @@ class EqubRepository(
         }
 
         val mergedLocalMembers = memberDao.getAllMembersOnce()
-        return when (val result = syncService.syncBidirectional(settings.webAppUrl, settings.deviceId, mergedLocalMembers)) {
+        return when (val result = syncService.syncBidirectional(
+            webAppUrl = settings.webAppUrl,
+            deviceId = settings.deviceId,
+            localMembers = mergedLocalMembers,
+            fetchAfterPost = false
+        )) {
             is SyncResult.Success -> {
                 preferences.removePendingDeletedMemberIds(preSyncDeletedIds)
                 // Only clear dirty flags for members that were NOT edited again while sync was in-flight

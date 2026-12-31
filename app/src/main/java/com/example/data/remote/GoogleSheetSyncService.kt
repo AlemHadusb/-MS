@@ -118,9 +118,9 @@ sealed class SyncResult {
 
 class GoogleSheetSyncService {
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -137,7 +137,8 @@ class GoogleSheetSyncService {
     suspend fun syncBidirectional(
         webAppUrl: String,
         deviceId: String,
-        localMembers: List<EqubMember>
+        localMembers: List<EqubMember>,
+        fetchAfterPost: Boolean = true
     ): SyncResult = withContext(Dispatchers.IO) {
         val cleanUrl = webAppUrl.trim()
         if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
@@ -178,8 +179,12 @@ class GoogleSheetSyncService {
                 }
             }
 
-            // Step 2: GET latest members from Google Apps Script Web App
-            fetchLatestMembers(cleanUrl)
+            // Step 2: Optionally GET latest members from Google Apps Script Web App
+            if (fetchAfterPost) {
+                fetchLatestMembers(cleanUrl)
+            } else {
+                SyncResult.Success(emptyList(), System.currentTimeMillis())
+            }
         } catch (e: Exception) {
             SyncResult.Error("ምምስሳል ኣይተሳኽዐን፡ ${e.localizedMessage ?: "መርበብ የለን"}")
         }
